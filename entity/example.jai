@@ -62,7 +62,7 @@ example_entity_proc :: () {
 
     // you can transfer ownership of a component in a single call
     // after this, guy.input is null and other_guy.input points to the allocated input component
-    // this is not incredibly expensive (particularly for components without transform),
+    // detaching/attaching is not expensive (particularly for components without transform),
     // and so can be used creatively for gameplay systems.
     transfer_component(guy, *guy.input, other_guy, *other_guy.input);
 

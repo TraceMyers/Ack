@@ -1,9 +1,7 @@
 // looping over all components of a type is the intended fast iteration path.
 // you're looping over an array in-order, which cpu's are purpose-built for.
-//
-// how to use (given you have some types that are already components, like Transform):
 // 
-// for component_loop(Transform) {
+// for component_loop(Camera) {
 //      it.position.x += 1;
 //      entity := get_entity(it.entity_id);
 //      some_other_component := get_component(it.entity, Some_Other_Component);
@@ -23,8 +21,12 @@
 // (most well known variant-style ECS is Unreal's MASS) you can have similar perf at 
 // greater convenience + less internal complexity by just doing this:
 //
-// - define an entity type that has components A, B and C
+// - define an entity type that has components A, B and C, and either
+//      no other entity types have A, B or C, OR make it so any entity types that
+//      have any of them are required to have all of them.
 // - iterate over the entity type, then get A, B and C in the loop...
+//      (note that if A, B and C *are* parallel components, then you can use the index
+//      of component A to get B and C, which would likely iterate faster.)
 //
 // for component_loop(My_Entity_Variant) {
 //      entity := it.data;

@@ -85,11 +85,8 @@ is_skeletal_mesh :: inline (mesh: *Mesh) -> bool {
 
 Mesh :: struct {
     path: string;
-
-    sections:        []Mesh_Section;
-    texture_buffers: []Texture_Buffer;
-    skeleton:        Skeleton;
-
+    sections: []Mesh_Section;
+    skeleton: Skeleton;
     self_cpu_allocation: string;
     // texture buffers are allocated with stbi. others use this one. (strings are 'self')
     allocator: Allocator;
@@ -107,9 +104,7 @@ Texture :: struct {
     min_filter: Texture_Filter;
     horizontal_wrap: Texture_Wrap;
     vertical_wrap:   Texture_Wrap;
-    local_buffer: s16 = -1;
-    // the texture's slot in the shaders' texture array
-    global_buffer: s32 = -1;
+    buffer_index: s32 = -1;
 }
 
 Material :: struct {
@@ -192,7 +187,7 @@ Socket_Attachment :: struct {
     skeletal_mesh_joint: s16 = NO_JOINT;
     translation: Vector3;
     rotation: Quaternion;
-    scale: Vector3;
+    scale := Vector3.{1,1,1};
 }
 
 Mesh_Instance :: struct {
@@ -342,17 +337,17 @@ read_joint :: inline (joint: *Joint, file: string, location: *int) {
 }
 
 read_joint_transform :: inline (tform: *Transform, file: string, location: *int) {
-    tform.translation = read_vector3(file, location);
-    tform.rotation    = xx,force read_vector4(file, location);
+    tform.position    = read_vector3(file, location);
+    tform.orientation = xx,force read_vector4(file, location);
     tform.scale       = read_vector3(file, location);
 }
 
 read_texture :: (tex: *Texture, file: string, pos: *int) {
     offset_to_buffer := read_s32(file, pos);
     if offset_to_buffer == -1 {
-        tex.local_buffer = -1;
+        tex.buffer_index = -1;
     } else {
-        tex.local_buffer = xx alloc_or_look_up_texture_buffer(file, offset_to_buffer);
+        tex.buffer_index = xx alloc_or_look_up_texture_buffer(file, offset_to_buffer);
     }
     tex.mag_filter      = cast(Texture_Filter) read_s32(file, pos);
     tex.min_filter      = cast(Texture_Filter) read_s32(file, pos);

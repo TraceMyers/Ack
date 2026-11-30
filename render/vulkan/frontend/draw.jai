@@ -63,13 +63,13 @@ draw_quad_2d :: (upper_left: Vector2, lower_right: Vector2, color: Color4f, roun
     ndc_ur := Vector2.{ndc_lr.x, ndc_ul.y};
     ndc_ll := Vector2.{ndc_ul.x, ndc_lr.y};
 
-    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv_lr, uv_ul, color, rounding});
-    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, color, rounding});
-    array_add(*draws.quads, Quad_Vertex.{ndc_ll, uv_lr, uv_ll, color, rounding});
+    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv_ul, uv_lr, {}, color, rounding, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, {}, color, rounding, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_ll, uv_ll, uv_lr, {}, color, rounding, 0, 0, 0});
 
-    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv_lr, uv_ul, color, rounding});
-    array_add(*draws.quads, Quad_Vertex.{ndc_ur, uv_lr, uv_ur, color, rounding});
-    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, color, rounding});
+    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv_ul, uv_lr, {}, color, rounding, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_ur, uv_ur, uv_lr, {}, color, rounding, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, {}, color, rounding, 0, 0, 0});
 }
 
 // -----------------------------------------------------------------------------------

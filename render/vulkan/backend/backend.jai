@@ -35,6 +35,8 @@ Renderer_Backend :: struct {
     // one GPU_Material per entry in the materials pool
     materials_buffer: GPU_Buffer;
 
+    texture_buffers: Pool(Texture_Buffer);
+
     // every pipeline uses this layout: the texture set + Push_Constants
     pipeline_layout: VkPipelineLayout;
     pipelines: [GRAPHICS_PIPELINE_COUNT]VkPipeline;

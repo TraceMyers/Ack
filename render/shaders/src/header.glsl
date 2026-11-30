@@ -96,10 +96,14 @@ struct Line_Vertex {
 
 struct Quad_Vertex {
     vec2  position;
-    vec2  dimensions;
-    vec2  uv;
+    vec2  uv1;
+    vec2  uv2;
+    vec2  uv3;
     vec4  color;
     float rounding;
+    int   index1;
+    int   index2;
+    int   index3;
 };
 
 // mirrors Static_Mesh_Vertex

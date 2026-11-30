@@ -1,9 +1,13 @@
 Quad_Vertex :: struct {
     position: Vector2;
-    dimensions: Vector2;
-    uv: Vector2;
+    uv1: Vector2;
+    uv2: Vector2;
+    uv3: Vector2;
     color: Color4f;
     rounding: float32;
+    index1: s32;
+    index2: s32;
+    index3: s32;
 }
 
 prepare_quad_draws :: (frame: *GPU_Frame) -> vertices: GPU_Buffer, vertex_count: int {

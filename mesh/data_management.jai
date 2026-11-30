@@ -33,9 +33,9 @@ add_mesh :: (entity: *$E/Entity, ptr_on_entity: **$M/Mesh_Instance, mesh_ref: Me
     instanced := get_instanced_mesh(mesh_ref);
 
     #if M == Skeletal_Mesh_Instance {
-        engine_check(instanced.type == .SKELETAL && is_skeletal_mesh(*instanced.mesh), "add_mesh: a *Skeletal_Mesh_Instance field needs a skeletal mesh");
+        engine_check(instanced.type == .SKELETAL && is_skeletal_mesh(*instanced.mesh), "add_mesh: a *Skeletal_Mesh_Instance field needs a skeletal mesh. entity: %, path: %", entity.*, instanced.mesh.path);
     } else {
-        engine_check(instanced.type == .STATIC && is_static_mesh(*instanced.mesh), "add_mesh: a *Static_Mesh_Instance field needs a static mesh");
+        engine_check(instanced.type == .STATIC && is_static_mesh(*instanced.mesh), "add_mesh: a *Static_Mesh_Instance field needs a static mesh. entity: %, path: %", entity.*, instanced.mesh.path);
     }
 
     add_component(entity, ptr_on_entity);
@@ -82,10 +82,10 @@ get_instanced_mesh :: (ref: Mesh_Ref) -> mesh: *Instanced_Mesh {
 }
 
 // load .trm mesh from file
-load_mesh :: (path: string, renderer: *Renderer, set_mesh_path_on_load := true) -> Mesh_Ref {
+load_mesh :: (path: string, set_mesh_path_on_load := true) -> Mesh_Ref {
     engine_check(path.count > 0);
 
-    meshes := *renderer.meshes;
+    meshes := *engine.renderer.meshes;
     ref, newly_added := find_or_add(*meshes.path_lookup_table, path);
     engine_check((ref.generation == 0) == newly_added);
 
@@ -237,11 +237,27 @@ load_mesh :: (path: string, renderer: *Renderer, set_mesh_path_on_load := true) 
     }
 
     if context.ack_mesh_texture_buffer_table.count > 0 {
-        mesh.texture_buffers = allocate_self_array(Texture_Buffer, context.ack_mesh_texture_buffer_table.count);
-        for temp_item : context.ack_mesh_texture_buffer_table {
-            temp_buf := *temp_item.texture_buffer;
-            out_buf := *mesh.texture_buffers[it_index];
-            out_buf.* = temp_buf.*;
+
+        // convert from temp texture buffer items to ones stored on the renderer
+        for temp_item, ti : context.ack_mesh_texture_buffer_table {
+            new_buf_i := pool_borrow(*engine.renderer.texture_buffers);
+            new_buf   := *engine.renderer.texture_buffers[new_buf_i];
+            new_buf.*  = temp_item.texture_buffer;
+
+            for *section : mesh.sections {
+                if section.material.albedo_texture.buffer_index == ti {
+                    section.material.albedo_texture.buffer_index = xx new_buf_i;
+                }
+                if section.material.normal_texture.buffer_index == ti {
+                    section.material.normal_texture.buffer_index = xx new_buf_i;
+                }
+                if section.material.emissive_texture.buffer_index == ti {
+                    section.material.emissive_texture.buffer_index = xx new_buf_i;
+                }
+                if section.material.orm_texture.buffer_index == ti {
+                    section.material.orm_texture.buffer_index = xx new_buf_i;
+                }
+            }
         }
     }
 
@@ -257,7 +273,6 @@ load_mesh :: (path: string, renderer: *Renderer, set_mesh_path_on_load := true) 
 
     // layer 1
     move_pointer(xx *mesh.sections.data,                   old_allocation, new_allocation);
-    move_pointer(xx *mesh.texture_buffers.data,            old_allocation, new_allocation);
     move_pointer(xx *mesh.skeleton.joints.data,            old_allocation, new_allocation);
     move_pointer(xx *mesh.skeleton.animations.data,        old_allocation, new_allocation);
     move_pointer(xx *mesh.skeleton.joint_name_hashes.data, old_allocation, new_allocation);
@@ -282,7 +297,7 @@ load_mesh :: (path: string, renderer: *Renderer, set_mesh_path_on_load := true) 
 
     instanced.type = ifx is_static_mesh(mesh) then Mesh_Type.STATIC else .SKELETAL;
 
-    upload_mesh_to_gpu(renderer, mesh);
+    upload_mesh_to_gpu(engine.renderer, mesh);
 
     engine_log("mesh % loaded", path);
 

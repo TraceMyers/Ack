@@ -858,6 +858,7 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
             }
 
             // this is the worst format I have ever experienced
+
             
         } else { // composite glyph description
 

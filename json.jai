@@ -170,7 +170,7 @@ for_each_element :: (result: *JSON_Load_Result, proc: for_each_json_element_proc
 
 // free the allocations of a result. unnecessary if the result was temp allocated. though,
 // if it was temp, you probably want to reset your temp storage mark to before the load call.
-free :: (using result: *JSON_Load_Result) {
+json_free :: (using result: *JSON_Load_Result) {
     free(elements.data,,allocator);
     free(strings.data,,allocator);
     free(file_positions.data,,allocator);
@@ -1112,7 +1112,7 @@ parse_unicode_escape :: (parser: *JSON_Parser, error_pos: int) -> bool {
 parse_boolean_or_null :: (parser: *JSON_Parser, $type: JSON_Element_Type) -> bool {
     advance_collection_state_for_value_or_return_if_invalid(parser);
 
-    // it's a car with a spoiler.
+    // it's a car with a spoiler. vroom
     //               _____________
     type_string ::  //////////////\
              #ifx type == .TRUE  then "true" 
@@ -1391,16 +1391,6 @@ on_enter_main_load_proc :: (log_errors: bool) {
 }
 
 on_exit_main_load_proc :: (parser: *JSON_Parser, parse_success: bool, shrink_allocations: bool, log_errors: bool) {
-    // -----------------------------------------------------
-
-    _increment_wrap :: inline (x: $T, min: T, max: T) -> T {
-        if x >= max {
-            return min;
-        } else return x + 1;
-    }
-
-    // -----------------------------------------------------
-
     if parse_success && shrink_allocations && context.json_load_result.allocator.proc != temp.proc {
         array_shrink_if_small_enough(*parser.elements, 0.9);
         array_shrink_if_small_enough(*parser.strings, 0.9);
@@ -1440,7 +1430,7 @@ on_exit_main_load_proc :: (parser: *JSON_Parser, parse_success: bool, shrink_all
             processed_error_count := 0;
 
             file_context_lines[fcl_i] = line;
-            defer fcl_i = _increment_wrap(fcl_i, 0, file_context_lines.count-1);
+            defer fcl_i = increment_wrap(fcl_i, 0, file_context_lines.count-1);
 
             for *err : context.json_errors {
                 if (err.flags & .INTERNAL_UNPROCESSED) == 0 {
@@ -1460,9 +1450,9 @@ on_exit_main_load_proc :: (parser: *JSON_Parser, parse_success: bool, shrink_all
                     spaces := string.{space_count, space_buffer.data};
 
                     // getting cached line indices, oldest to newest
-                    fcl_indices[0] = _increment_wrap(fcl_i, 0, file_context_lines.count-1);
+                    fcl_indices[0] = increment_wrap(fcl_i, 0, file_context_lines.count-1);
                     if fcl_indices.count > 1 then for 1..fcl_indices.count-1 {
-                        fcl_indices[it] = _increment_wrap(fcl_indices[it-1], 0, file_context_lines.count-1);
+                        fcl_indices[it] = increment_wrap(fcl_indices[it-1], 0, file_context_lines.count-1);
                     }
 
                     if log_errors {
@@ -1645,7 +1635,7 @@ json_test :: () -> bool {
 END;
 
     result := load_json_from_string(text);
-    defer free(*result);
+    defer json_free(*result);
 
     if result.errors.count > 0 || result.elements.count == 0 {
         for result.errors log("  json error % at line %, column %", it.code, it.line, it.column);
@@ -1731,7 +1721,7 @@ END;
     all_numbers_ok := true;
     for number : numbers {
         r := load_json_from_string(tprint("[%]", number.text));
-        defer free(*r);
+        defer json_free(*r);
         ok := r.errors.count == 0 && r.elements.count == 2;
         value: float64;
         if ok {
@@ -1773,7 +1763,7 @@ END;
     all_strings_ok := true;
     for escaped : escaped_strings {
         r := load_json_from_string(tprint("[%]", escaped.json));
-        defer free(*r);
+        defer json_free(*r);
         ok := r.errors.count == 0 && r.elements.count == 2 && r.elements[1].type == .STRING;
         if !ok || r.elements[1].str != escaped.expected {
             log("  json string % parsed as '%' (errors: %)", escaped.json, ifx ok then r.elements[1].str else "", r.errors.count);
@@ -1785,7 +1775,7 @@ END;
     // --- options
     {
         floats := load_json_from_string("[1, -2, 3]", numbers_always_float=true);
-        defer free(*floats);
+        defer json_free(*floats);
         test_condition(floats.errors.count == 0);
         for floats.elements[0].array.elements {
             test_condition(it.type == .FLOAT);
@@ -1839,7 +1829,7 @@ END;
     all_bad_inputs_rejected := true;
     for bad : bad_inputs {
         r := load_json_from_string(bad.text);
-        defer free(*r);
+        defer json_free(*r);
         first_code := ifx r.errors.count > 0 then r.errors[0].code else .FAILED_TO_LOAD_FILE;
         if !r.any_fatal_errors || r.errors.count == 0 || first_code != bad.code || r.elements.count != 0 {
             log("  json '%' gave % errors (first: %), expected %", bad.text, r.errors.count, first_code, bad.code);
@@ -1851,14 +1841,14 @@ END;
     // whitespace after the root is fine
     {
         r := load_json_from_string("  [1, 2]  \n\t ");
-        defer free(*r);
+        defer json_free(*r);
         test_condition(r.errors.count == 0 && r.elements.count == 3);
     }
 
     // errors report 0-based line and column
     {
         r := load_json_from_string("[\n  1,\n  x\n]");
-        defer free(*r);
+        defer json_free(*r);
         test_condition(r.errors.count > 0 && r.errors[0].code == .INVALID_BYTE);
         test_condition(r.errors[0].line == 2 && r.errors[0].column == 2);
         test_condition((r.errors[0].flags & .FATAL) != 0);
@@ -1868,7 +1858,7 @@ END;
     {
         path := tprint("%/additional_materials/test_supplemental/100 KB 10 Level Formatted.json", #filepath);
         file_result := load_json_from_file(path, json_is_minified=false, log_errors=true);
-        defer free(*file_result);
+        defer json_free(*file_result);
         test_condition(file_result.errors.count == 0 && file_result.elements.count > 1000);
         stats: Tree_Stats;
         for_each_element(*file_result, gather_stats, *stats);

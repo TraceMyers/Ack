@@ -205,17 +205,26 @@ distance :: inline (q1: Quaternion, q2: Quaternion) -> float {
 }
 
 make_quat :: (x: Vector3, y: Vector3, z: Vector3) -> Quaternion {
-    #if GENERAL_VALIDATION_LEVEL == Ack_Validation_Level.HIGH {
+    #if GENERAL_VALIDATION_LEVEL >= Ack_Validation_Level.VERY_HIGH {
         if !is_normalized(x, SMALL_NUMBER) 
         || !is_normalized(y, SMALL_NUMBER)
-        || !is_normalized(z, SMALL_NUMBER) {
-            engine_log("one of these vectors isn't normalized: %, %, %", x, y, z, flags=.VERY_VERBOSE_ONLY);
+        || !is_normalized(z, SMALL_NUMBER) 
+        || abs(dot(x, y)) > SMALL_NUMBER
+        || abs(dot(y, z)) > SMALL_NUMBER
+        || abs(dot(x, z)) > SMALL_NUMBER {
+            engine_log("one of these orientation axes isn't normalized or the axes are not orthogonal: %, %, %", x, y, z, flags=.VERY_VERBOSE_ONLY);
             ONE_OVER_ROOT_2 :: #run 1. / sqrt(2.);
             // if any of the vectors isn't normalized, randomly return one of two highly different rotations to make it obvious something is wrong. using % 4 (as opposed to % 2) to try to dodge the cpus that might only return even tsc values. https://community.intel.com/t5/Mobile-and-Desktop-Processors/RDTSC-only-returns-evenly-numbered-values-on-some-chips/m-p/1231812/highlight/true?profile.language=en
-            if rdtsc() % 4 == 0 {
-                return {x=ONE_OVER_ROOT_2, w=ONE_OVER_ROOT_2};
-            } else {
+            timestamp := rdtsc();
+            make_mesh_flip_out := timestamp & 0x3;
+            if make_mesh_flip_out == 0 {
+                return {x=-ONE_OVER_ROOT_2, w=ONE_OVER_ROOT_2};
+            } else if make_mesh_flip_out == 1 {
+                return {y=-ONE_OVER_ROOT_2, w=ONE_OVER_ROOT_2};
+            } else if make_mesh_flip_out == 2 {
                 return {y=ONE_OVER_ROOT_2, w=ONE_OVER_ROOT_2};
+            } else if make_mesh_flip_out == 3 {
+                return {x=ONE_OVER_ROOT_2, w=ONE_OVER_ROOT_2};
             }
         }
     }

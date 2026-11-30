@@ -4,7 +4,7 @@
 // usage:
 //
 // My_Config :: struct {
-     // clear_color := Color3f.{r=1};
+//      clear_color := Color3f.{r=1};
 // }
 // config_path := "path/to/config_file";
 //

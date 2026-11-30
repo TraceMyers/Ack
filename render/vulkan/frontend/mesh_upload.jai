@@ -109,10 +109,10 @@ upload_mesh_to_gpu :: (renderer: *Renderer, mesh: *Mesh) {
         }
 
         // color textures are stored in srgb. data textures (normals, occlusion/roughness/metallic) are linear.
-        upload_texture(*section.material.albedo_texture,   mesh, srgb=true);
-        upload_texture(*section.material.normal_texture,   mesh, srgb=false);
-        upload_texture(*section.material.emissive_texture, mesh, srgb=true);
-        upload_texture(*section.material.orm_texture,      mesh, srgb=false);
+        upload_texture(*section.material.albedo_texture,   srgb=true);
+        upload_texture(*section.material.normal_texture,   srgb=false);
+        upload_texture(*section.material.emissive_texture, srgb=true);
+        upload_texture(*section.material.orm_texture,      srgb=false);
 
         // todo: the material is stored twice. this is annoying. fix it!
         section.material.index = xx allocate_material(*section.material);
@@ -145,30 +145,35 @@ convert_material_to_gpu_format :: inline (mat: *Material) -> GPU_Material {
     gpu_mat.occlusion_uv = mat.occlusion_uv;
     gpu_mat.emissive_uv  = mat.emissive_uv;
 
-    gpu_mat.albedo_tex   = mat.albedo_texture.global_buffer;
-    gpu_mat.normal_tex   = mat.normal_texture.global_buffer;
-    gpu_mat.emissive_tex = mat.emissive_texture.global_buffer;
-    gpu_mat.orm_tex      = mat.orm_texture.global_buffer;
+    set_texture_slot :: (gpu_mat: *GPU_Material, cpu_mat: Material, $name: string) #expand {
+        #insert #run tprint("gpu_mat.%_tex = ifx mat.%_texture.buffer_index >= 0 then engine.renderer.texture_buffers[mat.%_texture.buffer_index].image.texture_slot else -1;", name, name, name);
+    }
+
+    set_texture_slot(*gpu_mat, mat.*, "albedo");
+    set_texture_slot(*gpu_mat, mat.*, "normal");
+    set_texture_slot(*gpu_mat, mat.*, "emissive");
+    set_texture_slot(*gpu_mat, mat.*, "orm");
 
     return gpu_mat;
 }
 
 // uploads the texture's buffer if it isn't uploaded yet, and points the texture at its slot.
 // texture buffers can be shared by several textures in a mesh.
-upload_texture :: (using tex: *Texture, mesh: *Mesh, srgb: bool) {
+upload_texture :: (tex: *Texture, srgb: bool, free_cpu_allocation := true) {
     using engine.renderer;
-    if local_buffer == -1 {
-        global_buffer = -1;
+
+    if tex.buffer_index == -1 {
         return;
     }
 
-    buffer := *mesh.texture_buffers[local_buffer];
+    buffer := *texture_buffers[tex.buffer_index];
+
     if buffer.image == null {
         render_check(buffer.cpu_allocation.data != null, "texture buffer has no pixels to upload");
 
         // todo: texture buffer sharing with filtering per-texture. the first texture's sampler and
         // color space win.
-        sampler := get_or_add_sampler(min_filter, mag_filter, horizontal_wrap, vertical_wrap);
+        sampler := get_or_add_sampler(tex.min_filter, tex.mag_filter, tex.horizontal_wrap, tex.vertical_wrap);
 
         format := ifx srgb then VkFormat.R8G8B8A8_SRGB else .R8G8B8A8_UNORM;
         image := create_gpu_image(general_allocator, .DEVICE_LOCAL_IMAGE, buffer.width, buffer.height, .SAMPLED_BIT | .TRANSFER_DST_BIT, format);
@@ -177,10 +182,11 @@ upload_texture :: (using tex: *Texture, mesh: *Mesh, srgb: bool) {
         register_sampled_image(image, sampler);
         buffer.image = image;
 
-        stbi_image_free(buffer.cpu_allocation.data);
-        buffer.cpu_allocation.data  = null;
-        buffer.cpu_allocation.count = 0;
+        if free_cpu_allocation {
+            stbi_image_free(buffer.cpu_allocation.data);
+            buffer.cpu_allocation.data  = null;
+            buffer.cpu_allocation.count = 0;
+        }
     }
-
-    global_buffer = buffer.image.texture_slot;
 }
+
