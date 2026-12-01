@@ -163,6 +163,14 @@ destroy_renderer :: () {
 
 }
 
+update_renderer_camera :: (cam: *Camera) {
+    engine.renderer.camera_info = cam.basic;
+    tform: Transform_No_Scale;
+    get_transform_no_scale(cam, *tform);
+    engine.renderer.camera_position = tform.position;
+    engine.renderer.camera_orientation = tform.orientation;
+}
+
 update_renderer :: () {
     if engine.renderer == null || !engine.renderer.init_success {
         return;

@@ -277,7 +277,7 @@ draw_quad_batches :: (cmd: VkCommandBuffer, batches: []Quad_Batch, constants: *P
         }
 
         push_constants(cmd, constants);
-        vkCmdDraw(cmd, xx batch.vertex_count, 1, 0, 0);
+        vkCmdDraw(cmd, xx batch.vertex_count, 1, xx batch.first_vertex, 0);
     }
 }
 

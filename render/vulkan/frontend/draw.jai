@@ -334,6 +334,7 @@ reset_frame_draws :: () {
     using engine.renderer;
     array_reset_keeping_memory(*draws.lines);
     array_reset_keeping_memory(*draws.quads);
+    array_reset_keeping_memory(*draws.quad_batches);
     for *draws.timed_lines {
         it.time_remaining -= unscaled_delta_time;
         if it.time_remaining <= 0 {
