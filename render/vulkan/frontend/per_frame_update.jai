@@ -45,7 +45,7 @@ render_frame :: () -> bool {
     frame_data := write_frame_data(frame, .{xx extent.width, xx extent.height});
     mesh_draws := prepare_mesh_draws(frame);
     line_draws := prepare_line_draws(frame);
-    quad_vertices, quad_vertex_count := prepare_quad_draws(frame);
+    quad_vertices, quad_batches := prepare_quad_draws(frame);
 
     cmd := frame.command_buffer;
     vkResetCommandBuffer(cmd, 0);
@@ -128,7 +128,7 @@ render_frame :: () -> bool {
         draw_line_batches(cmd, line_draws, layer, *constants);
     }
 
-    draw_quads(cmd, quad_vertex_count, *constants);
+    draw_quad_batches(cmd, quad_batches, *constants);
 
     vkCmdEndRendering(cmd);
 
@@ -254,6 +254,30 @@ draw_line_batches :: (cmd: VkCommandBuffer, line_draws: Line_Draws, layer: Draw_
     }
     if bound {
         vkCmdSetLineWidth(cmd, 1);
+    }
+}
+
+draw_quad_batches :: (cmd: VkCommandBuffer, batches: []Quad_Batch, constants: *Push_Constants) {
+    using engine.renderer;
+
+    if batches.count <= 0 {
+        return;
+    }
+
+    for batch : batches {
+        if #complete batch.mode == {
+        case .COLOR;
+            vkCmdBindPipeline(cmd, .GRAPHICS, pipelines[Graphics_Pipeline.COLOR_QUAD]);
+        case .TEXTURE;
+            vkCmdBindPipeline(cmd, .GRAPHICS, pipelines[Graphics_Pipeline.TEXTURE_QUAD]);
+        case .FONT;
+            engine_error("font quad drawing not yet supported");
+        case .NONE;
+            engine_error("NONE quad type invalid!");
+        }
+
+        push_constants(cmd, constants);
+        vkCmdDraw(cmd, xx batch.vertex_count, 1, 0, 0);
     }
 }
 

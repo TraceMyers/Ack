@@ -5,6 +5,7 @@ Rect_UI_Style :: struct {
     color: Color4f;
     rounding: float;
     padding: [4]float;
+    texture: Texture;
 }
 
 UI_Style :: struct {

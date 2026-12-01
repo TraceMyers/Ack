@@ -99,11 +99,15 @@ Mesh_Section :: struct {
     material: Material;
 }
 
-Texture :: struct {
+Texture_Parameters :: struct {
     mag_filter: Texture_Filter;
     min_filter: Texture_Filter;
     horizontal_wrap: Texture_Wrap;
     vertical_wrap:   Texture_Wrap;
+}
+
+Texture :: struct {
+    using params: Texture_Parameters;
     buffer_index: s32 = -1;
 }
 

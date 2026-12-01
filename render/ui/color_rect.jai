@@ -23,7 +23,13 @@ push_ui_rect :: (_anchor: Vector2, _pivot: Vector2, dims: Rect_Vector, offset: V
 
     rect        := push_rect(_anchor, _pivot, dims, offset, style.rect.padding);
     lower_right := rect.upper_left + rect.dimensions;
-    draw_quad_2d(rect.upper_left, lower_right, style.rect.color, style.rect.rounding);
+
+    if style.rect.texture.buffer_index != -1 {
+        draw_quad_2d(rect.upper_left, lower_right, style.rect.texture, style.rect.color, style.rect.rounding);
+    } else {
+        draw_quad_2d(rect.upper_left, lower_right, style.rect.color, style.rect.rounding);
+    }
+
     return rect;
 }
 

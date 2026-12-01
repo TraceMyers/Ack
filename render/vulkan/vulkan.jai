@@ -20,6 +20,7 @@ render_evaluate :: inline (result: VkResult, fmt := "", args: ..Any, level := Ac
 #load "frontend/draw.jai";
 #load "frontend/draw_fx.jai";
 #load "frontend/render_text.jai";
+#load "frontend/texture.jai";
 
 #scope_module
 

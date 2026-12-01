@@ -1,41 +1,75 @@
-Texture_Parameters :: struct {
-    mag_filter: Texture_Filter;
-    min_filter: Texture_Filter;
-    horizontal_wrap: Texture_Wrap;
-    vertical_wrap:   Texture_Wrap;
+Load_Texture_Type :: enum {
+    CPU_ONLY;
+    GPU_ONLY;
+    CPU_AND_GPU;
 }
 
 load_texture :: load_texture_from_file;
 
-load_texture_from_file :: (filename: string, params := Texture_Parameters.{}) -> Texture, bool {
+load_texture_from_file :: (filename: string, params := Texture_Parameters.{}, load_type := Load_Texture_Type.GPU_ONLY, srgb := true)  -> Texture, bool {
     mem, success := read_entire_file(filename,, temp);
     if !success {
         return {}, false;
     }
-    return load_texture_from_data(mem, params);
+    tex:, success = load_texture_from_memory(mem, params, load_type, srgb);
+    return tex, success;
 }
 
-load_texture_from_memory :: (mem: string, params := Texture_Parameters.{}) -> Texture, bool {
-    tex: Texture;
+load_texture_from_memory :: (mem: string, params := Texture_Parameters.{}, load_type := Load_Texture_Type.GPU_ONLY, srgb := true) -> Texture, bool {
+    buf_index := pool_borrow(*engine.renderer.texture_buffers);
+    buf       := *engine.renderer.texture_buffers[buf_index];
 
-    width, height, channels: s32;
-    tex.cpu_allocation.data = xx stbi_load_from_memory(mem.data, mem.count, *width, *height, *channels, 4);
+    channels: s32;
+    buf.cpu_allocation.data = xx stbi_load_from_memory(mem.data, xx mem.count, *buf.width, *buf.height, *channels, 4);
     engine_check(channels == 4);
 
     // count is the encoded file size. the decoded image is width * height rgba pixels.
-    tex.cpu_allocation.count = buf.width * buf.height;
+    buf.cpu_allocation.count = buf.width * buf.height;
 
-    return xx (context.ack_mesh_texture_buffer_table.count-1);
-    offset_to_buffer := read_s32(file, pos);
-    if offset_to_buffer == -1 {
-        tex.buffer_index = -1;
-    } else {
-        tex.buffer_index = xx alloc_or_look_up_texture_buffer(file, offset_to_buffer);
+    tex := Texture.{params, xx buf_index};
+
+    if load_type == .GPU_ONLY {
+        begin_upload();
+        upload_texture(*tex, srgb, true);
+        end_upload();
+    } else if load_type == .CPU_AND_GPU {
+        begin_upload();
+        upload_texture(*tex, srgb, false);
+        end_upload();
     }
-    tex.mag_filter      = cast(Texture_Filter) read_s32(file, pos);
-    tex.min_filter      = cast(Texture_Filter) read_s32(file, pos);
-    tex.horizontal_wrap = cast(Texture_Wrap) read_s32(file, pos);
-    tex.vertical_wrap   = cast(Texture_Wrap) read_s32(file, pos);
 
     return tex, true;
+}
+
+// uploads the texture's buffer if it isn't uploaded yet, and points the texture at its slot.
+// texture buffers can be shared by several textures in a mesh.
+upload_texture :: (tex: *Texture, srgb: bool, free_cpu_allocation := true) {
+    using engine.renderer;
+
+    if tex.buffer_index == -1 {
+        return;
+    }
+
+    buffer := *texture_buffers[tex.buffer_index];
+
+    if buffer.image == null {
+        render_check(buffer.cpu_allocation.data != null, "texture buffer has no pixels to upload");
+
+        // todo: texture buffer sharing with filtering per-texture. the first texture's sampler and
+        // color space win.
+        sampler := get_or_add_sampler(tex.min_filter, tex.mag_filter, tex.horizontal_wrap, tex.vertical_wrap);
+
+        format := ifx srgb then VkFormat.R8G8B8A8_SRGB else .R8G8B8A8_UNORM;
+        image := create_gpu_image(general_allocator, .DEVICE_LOCAL_IMAGE, buffer.width, buffer.height, .SAMPLED_BIT | .TRANSFER_DST_BIT, format);
+        create_image_views(image, .{.COLOR_BIT, .SHADER_READ_ONLY_OPTIMAL});
+        upload_image(image, buffer.cpu_allocation.data, buffer.cpu_allocation.count * size_of(Color4b));
+        register_sampled_image(image, sampler);
+        buffer.image = image;
+
+        if free_cpu_allocation {
+            stbi_image_free(buffer.cpu_allocation.data);
+            buffer.cpu_allocation.data  = null;
+            buffer.cpu_allocation.count = 0;
+        }
+    }
 }

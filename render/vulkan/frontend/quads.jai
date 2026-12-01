@@ -10,11 +10,22 @@ Quad_Vertex :: struct {
     index3: s32;
 }
 
-prepare_quad_draws :: (frame: *GPU_Frame) -> vertices: GPU_Buffer, vertex_count: int {
+prepare_quad_draws :: (frame: *GPU_Frame) -> vertices: GPU_Buffer, batches: []Quad_Batch {
     using engine.renderer;
 
     if draws.quads.count == 0 {
-        return {}, 0;
+        return {}, .[];
+    }
+    engine_check(draws.quad_batches.count > 0);
+
+    for 0..draws.quad_batches.count-1 {
+        batch := *draws.quad_batches[it];
+        if it != draws.quad_batches.count-1 {
+            next := *draws.quad_batches[it+1];
+            batch.vertex_count = xx max(next.first_vertex - batch.first_vertex, 0);
+        } else {
+            batch.vertex_count = xx max(draws.quads.count - batch.first_vertex, 0);
+        }
     }
 
     size := draws.quads.count * size_of(Quad_Vertex);
@@ -23,5 +34,5 @@ prepare_quad_draws :: (frame: *GPU_Frame) -> vertices: GPU_Buffer, vertex_count:
     vertices := cast(*Quad_Vertex) gpu_mapped(buffer);
     memcpy(vertices, draws.quads.data, size);
 
-    return buffer, draws.quads.count;
+    return buffer, draws.quad_batches;
 }

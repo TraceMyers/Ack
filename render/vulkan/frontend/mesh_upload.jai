@@ -157,36 +157,4 @@ convert_material_to_gpu_format :: inline (mat: *Material) -> GPU_Material {
     return gpu_mat;
 }
 
-// uploads the texture's buffer if it isn't uploaded yet, and points the texture at its slot.
-// texture buffers can be shared by several textures in a mesh.
-upload_texture :: (tex: *Texture, srgb: bool, free_cpu_allocation := true) {
-    using engine.renderer;
-
-    if tex.buffer_index == -1 {
-        return;
-    }
-
-    buffer := *texture_buffers[tex.buffer_index];
-
-    if buffer.image == null {
-        render_check(buffer.cpu_allocation.data != null, "texture buffer has no pixels to upload");
-
-        // todo: texture buffer sharing with filtering per-texture. the first texture's sampler and
-        // color space win.
-        sampler := get_or_add_sampler(tex.min_filter, tex.mag_filter, tex.horizontal_wrap, tex.vertical_wrap);
-
-        format := ifx srgb then VkFormat.R8G8B8A8_SRGB else .R8G8B8A8_UNORM;
-        image := create_gpu_image(general_allocator, .DEVICE_LOCAL_IMAGE, buffer.width, buffer.height, .SAMPLED_BIT | .TRANSFER_DST_BIT, format);
-        create_image_views(image, .{.COLOR_BIT, .SHADER_READ_ONLY_OPTIMAL});
-        upload_image(image, buffer.cpu_allocation.data, buffer.cpu_allocation.count * size_of(Color4b));
-        register_sampled_image(image, sampler);
-        buffer.image = image;
-
-        if free_cpu_allocation {
-            stbi_image_free(buffer.cpu_allocation.data);
-            buffer.cpu_allocation.data  = null;
-            buffer.cpu_allocation.count = 0;
-        }
-    }
-}
 

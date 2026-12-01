@@ -19,8 +19,7 @@ void main() {
     float corner_dist_sq   = dot(corner_diff, corner_diff);
     float corner_radius_sq = corner_radius * corner_radius;
 
-    Material mat = pc.materials.m[in_index1];
-    out_color = texture(textures[nonuniformEXT(mat.albedo_tex)], in_uv3) * mat.albedo_factor * in_tint;
+    out_color = texture(textures[nonuniformEXT(in_index1)], in_uv3) * in_tint;
 
     if (corner_dist_sq > corner_radius_sq) {
         float corner_dist = sqrt(corner_dist_sq);

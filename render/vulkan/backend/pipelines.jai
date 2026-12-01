@@ -6,6 +6,7 @@ Graphics_Pipeline :: enum {
     TRANSPARENT_LINE;
     DEPTH_VISUALIZATION;
     COLOR_QUAD;
+    TEXTURE_QUAD;
 }
 
 GRAPHICS_PIPELINE_COUNT :: #run enum_highest_value(Graphics_Pipeline) + 1;
@@ -47,11 +48,21 @@ create_pipelines :: () -> bool {
 
     if !render_evaluate(vkCreatePipelineLayout(logical_device.obj, *layout_info, null, *pipeline_layout), "failed to create the pipeline layout") then return false;
 
-    pipelines[Graphics_Pipeline.OPAQUE_STATIC_MESH]   = build_pipeline("static mesh", "mesh_vert", "mesh_frag");
-    pipelines[Graphics_Pipeline.OPAQUE_SKELETAL_MESH] = build_pipeline("skeletal mesh", "skinned_mesh_vert", "mesh_frag");
+    pipelines[Graphics_Pipeline.OPAQUE_STATIC_MESH] = 
+        build_pipeline("static mesh", "mesh_vert", "mesh_frag");
+
+    pipelines[Graphics_Pipeline.OPAQUE_SKELETAL_MESH] = 
+        build_pipeline("skeletal mesh", "skinned_mesh_vert", "mesh_frag");
+
     // lines blend so that colors with alpha < 255 are see-through
-    pipelines[Graphics_Pipeline.OPAQUE_LINE]          = build_pipeline("line", "line_vert", "line_frag", .LINE_LIST, blend=true);
-    pipelines[Graphics_Pipeline.COLOR_QUAD]           = build_pipeline("quad", "rounded_color_quad_vert", "rounded_color_quad_frag", blend=true, depth_test=false);
+    pipelines[Graphics_Pipeline.OPAQUE_LINE] = 
+        build_pipeline("line", "line_vert", "line_frag", .LINE_LIST, blend=true);
+
+    pipelines[Graphics_Pipeline.COLOR_QUAD] = 
+        build_pipeline("quad", "rounded_color_quad_vert", "rounded_color_quad_frag", blend=true, depth_test=false);
+
+    pipelines[Graphics_Pipeline.TEXTURE_QUAD] =
+        build_pipeline("tex quad", "rounded_color_quad_vert", "rounded_tex_quad_frag", blend=true, depth_test=false);
 
     for pipeline : Graphics_Pipeline.[.OPAQUE_STATIC_MESH, .OPAQUE_SKELETAL_MESH, .OPAQUE_LINE, .COLOR_QUAD] {
         if pipelines[pipeline] == null return false;
