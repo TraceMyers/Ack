@@ -10,20 +10,22 @@ layout(location=7) in flat int in_index3;
 layout(location=0) out vec4 out_color;
 
 void main() {
-    float corner_radius = in_rounding;
-    vec2 local_pos = in_uv1;
+    vec2 pos  = in_uv1; // pixels from the rect's upper left
+    vec2 size = in_uv2; // rect size in pixels
 
-    vec2 corner_diff = max(corner_radius - local_pos, local_pos - (in_uv2 - corner_radius));
-    corner_diff = max(corner_diff, 0.0);
+    float radius = min(in_rounding, 0.5 * min(size.x, size.y));
 
-    float corner_dist_sq   = dot(corner_diff, corner_diff);
-    float corner_radius_sq = corner_radius * corner_radius;
+    // how far past the nearest corner circle's center, per axis
+    vec2 past_center = max(radius - pos, pos - (size - radius));
 
-    if (corner_dist_sq > corner_radius_sq) {
-        float corner_dist = sqrt(corner_dist_sq);
-        float diff = max(corner_radius - (corner_dist - 1.5), 0.0);
-        out_color = vec4(in_color.rgb, in_color.a * (diff * 0.6666));
+    float dist_inside; // distance inside the outline, negative when outside
+    if (past_center.x > 0.0 && past_center.y > 0.0) {
+        dist_inside = radius - length(past_center); // in a corner
     } else {
-        out_color = in_color;
+        vec2 dist_to_side = min(pos, size - pos);
+        dist_inside = min(dist_to_side.x, dist_to_side.y);
     }
+
+    out_color = in_color;
+    out_color.a *= clamp(dist_inside + 0.5, 0.0, 1.0); // 1px fade centered on the outline
 }

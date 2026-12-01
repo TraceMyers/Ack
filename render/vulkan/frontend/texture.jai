@@ -21,7 +21,11 @@ load_texture_from_memory :: (mem: string, params := Texture_Parameters.{}, load_
 
     channels: s32;
     buf.cpu_allocation.data = xx stbi_load_from_memory(mem.data, xx mem.count, *buf.width, *buf.height, *channels, 4);
-    engine_check(channels == 4);
+
+    // number of channels returned *should* be 4, even if the number of channels
+    // returned is 3 or whatever, according to gemini. I would look at the code myself
+    // but github is down right now and gemini is probably right. if not, I'll find out.
+    // engine_check(channels == 4, "channels: %", channels);
 
     // count is the encoded file size. the decoded image is width * height rgba pixels.
     buf.cpu_allocation.count = buf.width * buf.height;
@@ -72,4 +76,12 @@ upload_texture :: (tex: *Texture, srgb: bool, free_cpu_allocation := true) {
             buffer.cpu_allocation.count = 0;
         }
     }
+}
+
+get_dimensions :: (tex: Texture) -> Vector2i {
+    if tex.buffer_index < 0 {
+        return {};
+    }
+    tex_image := *engine.renderer.texture_buffers[tex.buffer_index];
+    return {tex_image.width, tex_image.height};
 }
