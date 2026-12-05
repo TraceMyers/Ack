@@ -136,7 +136,7 @@ update_entity_transforms :: () {
 
         orientation := interp_rotate_with_alpha(body.prev_orientation, body.next_orientation, physics_transform_alpha);
         position := get_position(body) - body.collider.half_height * get_up_direction(orientation);
-        set_world_position_and_orientation(entity, position, orientation);
+        set_position_and_orientation(entity, position, orientation);
     }
 }
 

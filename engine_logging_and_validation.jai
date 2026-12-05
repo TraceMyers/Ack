@@ -2,9 +2,9 @@
 
 Engine_Log_Procedure :: #type (format_string: string, args: .. Any, loc := #caller_location, flags := Log_Flags.NONE, user_flags : u32 = 0);
 
-scope_set_log_source :: (id: Ack_Log_Source_ID) #expand {
+scope_set_log_source :: (id: Ack_Log_Source_ID, caller := #scope_caller) #expand {
     context.log_source_identifier = xx id;
-    `defer context.log_source_identifier = 0;
+    defer,scope(caller) context.log_source_identifier = 0;
 }
 
 engine_log_base :: (format_string: string, args: .. Any, loc := #caller_location, flags := Log_Flags.NONE, user_flags : u32 = 0, $log_source := Ack_Log_Source_ID.ENGINE, $severity_flag := Log_Flags.NONE) {

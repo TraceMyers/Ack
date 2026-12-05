@@ -2,7 +2,8 @@
 #load "color_rect.jai";
 
 Rect_UI_Style :: struct {
-    color: Color4f;
+    // color is default white so that textures render normally by default
+    color: Color4f = COLOR4F_WHITE;
     rounding: float;
     padding: [4]float;
     texture: Texture;
@@ -25,11 +26,13 @@ UI :: struct {
     style_memories: [..]UI_Style_Memory;
 }
 
-scope_push_ui_style :: ($path: string, value: $T) #expand {
+scope_push_ui_style :: ($path: string, value: $T, caller := #scope_caller) #expand {
     push_ui_style(path, value);
-    `defer pop_ui_style();
+    defer,scope(caller) pop_ui_style();
 }
 
+// pass the ui.style - relative path to a style field, and the value to replace that field with.
+// e.g. push_ui_style("rect.color", Color4f.{r=1});
 push_ui_style :: ($path: string, value: $T) {
     #assert(size_of(T) <= UI_Style_Memory.bytes.count);
 

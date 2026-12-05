@@ -340,7 +340,7 @@ maybe_copy_files_to_project :: (project_path: string, engine_relative_path: stri
                 else ifx `system == .PHYSICS then physics_error
                 else render_error;
             error_proc("failed to copy fonts from the engine to the project: %", tprint(error_fmt, ..args));
-            `return false;
+            return,invoker false;
         }
 
         log_proc := ifx system == .ENGINE then engine_log

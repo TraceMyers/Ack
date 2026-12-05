@@ -737,7 +737,7 @@ reserve_allocations :: (using parser: *JSON_Parser) {
     array_reserve(*elements,         elements_reserve_count);
     array_reserve(*file_positions,   elements_reserve_count); 
     array_reserve(*strings,          string_bytes_reserve_count);
-    init(*string_lookup_table, strings_reserve_count,, temp);
+    table_resize(*string_lookup_table, strings_reserve_count,, temp);
 }
 
 // -----------------------------------------------------------------------------------
@@ -1379,9 +1379,9 @@ post_process_collections :: (elements: *[]JSON_Element, strings: []u8) -> bool {
 // -----------------------------------------------------------------------------------
 // ---------------------------------------------------------------- :on enter and exit
 
-on_enter_any_load_proc :: () #expand {
-    `_mark := get_temporary_storage_mark();
-    `defer if context.allocator.proc != temp.proc then set_temporary_storage_mark(`_mark);
+on_enter_any_load_proc :: (loc := #caller_location, caller := #scope_caller) #expand {
+    _mark := get_temporary_storage_mark();
+    defer,scope(caller) if context.allocator.proc != temp.proc then set_temporary_storage_mark(_mark, loc);
 }
 
 on_enter_main_load_proc :: (log_errors: bool) { 
@@ -1547,19 +1547,19 @@ advance_collection_state_for_string_or_return_if_invalid :: (using parser: *JSON
             building_collection.state = .OBJECT_EXPECT_COLON;
         case .OBJECT_EXPECT_COLON;
             add_load_error(.EXPECTED_COLON, pos, .FATAL);
-            `return false;
+            return,invoker false;
         case .OBJECT_EXPECT_VALUE;
             building_collection.state = .OBJECT_EXPECT_COMMA_OR_END;
         case .OBJECT_EXPECT_COMMA_OR_END;
             add_load_error(.EXPECTED_COMMA_OR_END_OF_COLLECTION, pos, .FATAL);
-            `return false;
+            return,invoker false;
         case .ARRAY_EXPECT_VALUE_OR_END;
             #through;
         case .ARRAY_EXPECT_VALUE;
             building_collection.state = .ARRAY_EXPECT_COMMA_OR_END;
         case .ARRAY_EXPECT_COMMA_OR_END;
             add_load_error(.EXPECTED_COMMA_OR_END_OF_COLLECTION, pos, .FATAL);
-            `return false;
+            return,invoker false;
         }
     }
 }
@@ -1571,22 +1571,22 @@ advance_collection_state_for_value_or_return_if_invalid :: (using parser: *JSON_
             #through;
         case .OBJECT_EXPECT_KEY;
             add_load_error(.EXPECTED_OBJECT_KEY, pos, .FATAL);
-            `return false;
+            return,invoker false;
         case .OBJECT_EXPECT_COLON;
             add_load_error(.EXPECTED_COLON, pos, .FATAL);
-            `return false;
+            return,invoker false;
         case .OBJECT_EXPECT_VALUE;
             building_collection.state = .OBJECT_EXPECT_COMMA_OR_END;
         case .OBJECT_EXPECT_COMMA_OR_END;
             add_load_error(.EXPECTED_COMMA_OR_END_OF_COLLECTION, pos, .FATAL);
-            `return false;
+            return,invoker false;
         case .ARRAY_EXPECT_VALUE_OR_END;
             #through;
         case .ARRAY_EXPECT_VALUE;
             building_collection.state = .ARRAY_EXPECT_COMMA_OR_END;
         case .ARRAY_EXPECT_COMMA_OR_END;
             add_load_error(.EXPECTED_COMMA_OR_END_OF_COLLECTION, pos, .FATAL);
-            `return false;
+            return,invoker false;
         }
     }
 }

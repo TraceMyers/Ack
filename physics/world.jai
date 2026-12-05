@@ -79,12 +79,12 @@ create_physical_world :: (using settings := Physical_World_Creation_Settings.{})
     engine.physical_world = New(Physical_World);
 
     // ceil(max * 101/70) is to avoid the table reallocating.
-    init(*engine.physical_world.body_templates, xx ceil(body_templates_max * (101.0 / 70.0)));
+    table_resize(*engine.physical_world.body_templates, xx ceil(body_templates_max * (101.0 / 70.0)));
     pool_init(*engine.physical_world.unique_properties, unique_properties_max, true);
     pool_init(*engine.physical_world.unique_colliders, unique_colliders_max, true);
 
     // note: contact grid allocation is not locked, in case a bug comes of it
-    init(*engine.physical_world.contact_grid, 65536);
+    table_resize(*engine.physical_world.contact_grid, 65536);
     allocator_64_startup(*engine.physical_world.contact_grid_cell_allocator);
 
     engine.physical_world.allocator = context.allocator;

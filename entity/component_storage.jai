@@ -55,8 +55,6 @@ Component_Storage :: struct {
 
     type_init: (*void);
     type_deinit: (*void);
-    // non-null if the type is a Component. writes the component's own id into it.
-    set_component_id: (*void, CID);
 
     handling: Component_Handling_Flags;
     component_is_entity: bool;
@@ -113,11 +111,10 @@ init :: (using storage: *Component_Storage, $T: Type, component_handling: Compon
     type_init = ifx override_init != null then override_init else get_virtual_meminit(T);
     type_deinit = deinit;
 
-    component_is_entity = #run is_subtype_of(T, Entity);
-
-    #if #run is_subtype_of(T, Component) {
-        set_component_id = (mem: *void, id: CID) { (cast(*T) mem).id = id; };
-    }
+    // todo: these is_subtype_of's were done at compile time but the compiler said the
+    // types were null I don't know
+    engine_check(is_subtype_of(type_info(T), type_info(Component)));
+    component_is_entity = is_subtype_of(type_info(T), type_info(Entity));
 }
 
 get_component :: inline (id: CID, $T: Type) -> *T {
@@ -180,9 +177,8 @@ add_component :: (using storage: *Component_Storage, owner_id: CID) -> Component
     index := free_component_index.chunk * ITEMS_PER_CHUNK + free_component_index.index;
     id := CID.{type_handle, slot.generation.*, xx index};
 
-    if set_component_id != null {
-        set_component_id(slot.component, id);
-    }
+    component := cast(*Component) slot.component;
+    component.id = id;
 
     return {slot.component, id};
 }
@@ -238,9 +234,8 @@ remove_component :: (inst: Component_Instance, allow_shrink := true) {
             slot.generation.* += 1;
 
             moved_id := CID.{type_handle, slot.generation.*, inst.id.index};
-            if set_component_id != null {
-                set_component_id(slot.component, moved_id);
-            }
+            component := cast(*Component) slot.component;
+            component.id = moved_id;
 
             // the last slot's owner needs their component pointer & tracking data updated
             if !is_null(slot.owner_id.*) {
@@ -298,7 +293,7 @@ last_allocated_index :: (using storage: *Component_Storage) -> int {
 }
 
 init_engine_default_entity_components :: () {
-    null_handle := add_component_type(void);
+    null_handle := add_component_type(Null_Component);
     engine_check(null_handle == 0);
 
     stable_component_flags := DEFAULT_COMPONENT_HANDLING_FLAGS | .STABLE_ID;

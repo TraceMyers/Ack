@@ -1,7 +1,7 @@
-scope_set_working_directory :: (dir: string, condition := true) #expand {
+scope_set_working_directory :: (dir: string, condition := true, caller := #scope_caller) #expand {
     cwd := get_working_directory();
     if condition then set_working_directory(dir);
-    `defer set_working_directory(cwd);
+    defer,scope(caller) set_working_directory(cwd);
 }
 
 convert_to_forward_slashes :: (path: string) {

@@ -2,9 +2,9 @@ ENABLE_RW_MUTEX_SPIN_TEST :: true;
 
 // -----------------------------------------------------------------------------------
 
-scope_lock :: (mutex: *$T) #expand #modify { return T != RW_Mutex; } {
+scope_lock :: (mutex: *$T, caller := #scope_caller) #expand #modify { return T != RW_Mutex; } {
     lock(mutex);
-    `defer unlock(mutex);
+    defer,scope(caller) unlock(mutex);
 }
 
 // -----------------------------------------------------------------------------------
@@ -101,9 +101,9 @@ unlock :: inline (mutex: *RW_Mutex, acquired: RW_Mutex_Acquired) {
     wake_front(mutex);
 }
 
-scope_lock :: (mutex: *RW_Mutex, $type := RW_Lock_Type.WRITE) #expand {
+scope_lock :: (mutex: *RW_Mutex, $type := RW_Lock_Type.WRITE, caller := #scope_caller) #expand {
     acquired := lock(mutex, type);
-    `defer unlock(mutex, acquired);
+    defer,scope(caller) unlock(mutex, acquired);
 }
 
 #scope_module

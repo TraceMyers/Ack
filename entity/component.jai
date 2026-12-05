@@ -3,6 +3,11 @@ Component :: struct {
     parent: CID;
 }
 
+// component that holds slot 0 in the component system so that id 0 is null
+Null_Component :: struct { 
+    using #as base: Component; 
+}
+
 Spatial_Component :: struct {
     using #as component_base: Component;
     using transform: Transform_No_Scale;
@@ -23,7 +28,6 @@ Transform_No_Scale :: struct {
     position: Vector3;
     orientation: Quaternion;
 }
-
 
 get_parent :: (component: *$C/Component) -> *Entity {
     if is_null(component.parent) {
@@ -173,7 +177,6 @@ get_scale :: (component: *$C/Component) -> Vector3 {
     }
 
     return scale;
-
 }
 
 get_axes :: inline (component: *$C/Component) -> x: Vector3, y: Vector3, z: Vector3 {
@@ -184,7 +187,7 @@ get_axes :: inline (component: *$C/Component) -> x: Vector3, y: Vector3, z: Vect
 
 // set a spatial component's transform such that it ends up at the given world position and
 // orientation, accounting for its parent's transform.
-set_world_position_and_orientation :: (component: *$C/Component, position: Vector3, orientation: Quaternion) {
+set_position_and_orientation :: (component: *$C/Component, position: Vector3, orientation: Quaternion) {
     #assert(#run component_has_position_and_orientation(C));
 
     parent := get_parent(component);

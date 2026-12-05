@@ -647,16 +647,16 @@ utf32_to_utf16 :: (in: *u8, out: *u8, in_buf_size: int, out_buf_size: int, unuse
 
 return_if_not_valid_encode :: (in_buf_size: int, out_buf_size: int, read_size: int, write_size: int) #expand {
     if in_buf_size < read_size {
-        `return {read_size, write_size, Text_Encode_Status.TRUNCATED_BYTES_IN_INPUT};
+        return,invoker {read_size, write_size, Text_Encode_Status.TRUNCATED_BYTES_IN_INPUT};
     }
     if out_buf_size < write_size {
-        `return {read_size, write_size, Text_Encode_Status.OUTPUT_BUFFER_IMPROPERLY_SIZED_BY_SYSTEM};
+        return,invoker {read_size, write_size, Text_Encode_Status.OUTPUT_BUFFER_IMPROPERLY_SIZED_BY_SYSTEM};
     }
 }
 
 return_if_invalid_utf8_trailing_byte :: (b: u8, read_size: int, write_size: int) #expand {
     if !is_valid_utf8_trailing_byte(b) {
-        `return {read_size, write_size, Text_Encode_Status.INVALID_UTF8_TRAILING_BYTES};
+        return,invoker {read_size, write_size, Text_Encode_Status.INVALID_UTF8_TRAILING_BYTES};
     }
 }
 

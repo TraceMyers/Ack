@@ -2,7 +2,7 @@ test_condition :: ($condition: Code, loc := #caller_location) #expand {
     if !(#insert condition) {
         log("  [test_condition] % @ %", #run code_string(condition), loc);
 
-        `return false;
+        return,invoker false;
     }
 }
 
@@ -42,9 +42,9 @@ testing_plugin_init :: (p: *Testing_Plugin, options: []string) -> bool {
     next_option_is_exclusive: bool;
     just_set_next_option: bool;
 
-    unset_options :: () #expand {
-        `next_option_is_inclusive = false;
-        `next_option_is_exclusive = false;
+    unset_options :: (caller := #scope_caller) #expand {
+        caller.next_option_is_inclusive = false;
+        caller.next_option_is_exclusive = false;
     }
     
     for option : options {

@@ -166,7 +166,9 @@ for_cells_in_overlap :: (_body: *Physics_Body_Base, $allocate_cell_if_empty: boo
 
     for `y : min.y..max.y {
         for `x : min.x..max.x {
-            `cell := get_contact_cell({_s16=.[xx x, xx y]}, allocate_cell_if_empty);
+            num: num32 = ---;
+            num._s16 = [xx x, xx y];
+            `cell := get_contact_cell(num, allocate_cell_if_empty);
             #insert code;
         }
     }
@@ -242,7 +244,9 @@ diff_place_into_contact_grid :: (_body: *Physics_Body_Base) {
             if is_point_in_box_2d(x, y, body.contact_grid_min_x, body.contact_grid_min_y, body.contact_grid_max_x, body.contact_grid_max_y) {
                 continue;
             }
-            cell := get_contact_cell({_s16=.[xx x, xx y]}, true);
+            num: num32 = ---;
+            num._s16 = [xx x, xx y];
+            cell := get_contact_cell(num, true);
             array_add(cell, body_index);
         }
     }
@@ -252,7 +256,9 @@ diff_place_into_contact_grid :: (_body: *Physics_Body_Base) {
             if is_point_in_box_2d(x, y, new_min.x, new_min.y, new_max.x, new_max.y) {
                 continue;
             }
-            cell := get_contact_cell({_s16=.[xx x, xx y]}, true);
+            num: num32 = ---;
+            num._s16 = [xx x, xx y];
+            cell := get_contact_cell(num, true);
             array_unordered_remove_by_value(cell, body_index);
         }
     }

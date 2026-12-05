@@ -5,20 +5,20 @@
 #load "gpu_allocator.jai";
 #load "no_allocator.jai";
 
-push_allocator :: (allocator: Allocator, align: int) #expand #no_debug {
+push_allocator :: (allocator: Allocator, align: int, caller := #scope_caller) #expand #no_debug {
     old_allocator     := context.allocator;
     old_align         := context.allocator_align;
 
     context.allocator       = allocator;
     context.allocator_align = xx align;
 
-    `defer {
+    defer,scope(caller) {
         context.allocator       = old_allocator;
         context.allocator_align = old_align;
     }
 }
 
-push_allocator :: (proc: Allocator_Proc, data: *void, align: int) #expand #no_debug {
+push_allocator :: (proc: Allocator_Proc, data: *void, align: int, caller := #scope_caller) #expand #no_debug {
     old_allocator     := context.allocator;
     old_align         := context.allocator_align;
 
@@ -26,13 +26,13 @@ push_allocator :: (proc: Allocator_Proc, data: *void, align: int) #expand #no_de
     context.allocator.data  = data;
     context.allocator_align = xx align;
 
-    `defer {
+    defer,scope(caller) {
         context.allocator       = old_allocator;
         context.allocator_align = old_align;
     }
 }
 
-push_allocator :: (allocator: Allocator, align: int, gpu_alloc_info: GPU_Alloc_Info) #expand #no_debug {
+push_allocator :: (allocator: Allocator, align: int, gpu_alloc_info: GPU_Alloc_Info, caller := #scope_caller) #expand #no_debug {
     old_allocator      := context.allocator;
     old_align          := context.allocator_align;
     old_gpu_alloc_info := context.gpu_alloc_info;
@@ -41,7 +41,7 @@ push_allocator :: (allocator: Allocator, align: int, gpu_alloc_info: GPU_Alloc_I
     context.allocator_align = xx align;
     context.gpu_alloc_info  = gpu_alloc_info;
 
-    `defer {
+    defer,scope(caller) {
         context.allocator       = old_allocator;
         context.allocator_align = old_align;
         context.gpu_alloc_info  = old_gpu_alloc_info;
