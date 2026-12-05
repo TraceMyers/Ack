@@ -3,11 +3,6 @@ Component :: struct {
     parent: CID;
 }
 
-// component that holds slot 0 in the component system so that id 0 is null
-Null_Component :: struct { 
-    using #as base: Component; 
-}
-
 Spatial_Component :: struct {
     using #as component_base: Component;
     using transform: Transform_No_Scale;

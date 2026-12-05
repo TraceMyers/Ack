@@ -293,7 +293,7 @@ last_allocated_index :: (using storage: *Component_Storage) -> int {
 }
 
 init_engine_default_entity_components :: () {
-    null_handle := add_component_type(Null_Component);
+    null_handle := add_component_type(Component);
     engine_check(null_handle == 0);
 
     stable_component_flags := DEFAULT_COMPONENT_HANDLING_FLAGS | .STABLE_ID;
