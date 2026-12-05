@@ -859,6 +859,86 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
             // this is the worst format I have ever experienced
 
+            Glyph_Coord_Flags :: enum_flags u8 {
+                ON_CURVE_POINT;
+                X_SHORT_VECTOR;
+                Y_SHORT_VECTOR;
+                REPEAT_FLAG;
+                X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR;
+                Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR;
+                OVERLAP_SIMPLE;
+                RESERVED;
+            }
+            
+            point_count := end_points[end_points.count-1] + 1;
+            ttf_try(point_count > 0);
+
+            all_flags := make_static_array(Glyph_Coord_Flags, point_count,, temp);
+            flags_i: int;
+
+            add_flags :: (flags: Glyph_Coord_Flags, caller := #scope_caller) -> bool #expand {
+                if caller.flags_i >= caller.all_flags.count {
+                    return false;
+                }
+                caller.all_flags[caller.flags_i] = flags;
+                caller.flags_i += 1;
+                return true;
+            }
+
+            while flags_i < flags.count {
+                flags: Glyph_Coord_Flags = ---;
+                ttf_try(read(*s, *flags));
+                ttf_try(add_flags(flags));
+
+                if flag & .REPEAT_FLAG {
+                    repeat_count: u8;
+                    ttf_try(read(*s, *repeat_count));
+                    ttf_try(repeat_count > 0); // otherwise, repeat flag doesn't make sense
+                    for 0..repeat_count-1 {
+                        ttf_try(add_flags(flags));
+                    }
+                }
+            }
+
+            read_coords :: (coords: []u16, all_flags: []Glyph_Coord_Flags, is_byte: Glyph_Coord_Flags, is_repeat_or_positive: Glyph_Coord_Flags) -> bool {
+                for 0..coords.count-1 {
+                    flags := all_flags[it];
+
+                    if (flags & is_byte) != 0 {
+                        if !read(*s, cast(*u8) *coords[it]) {
+                            return false;
+                        }
+                        if (flags & is_repeat_or_positive) == 0 {
+                            coords[it] *= -1;
+                        }
+                    } else if (flags & is_repeat_or_positive) != 0 {
+                        if it == 0 {
+                            engine_error("glyf flag array indicated a repeating glyph point position, but this is meaningless at index 0.");
+                            return false;
+                        }
+                        coords[it] = coords[it-1];
+                    } else {
+                        if !read(*s, *coords[it]) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            x_coords := make_static_array(s16, point_count,, temp);
+            y_coords := make_static_array(s16, point_count,, temp);
+
+            ttf_try(read_coords(x_coords, all_flags, .X_SHORT_VECTOR, .X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR));
+            ttf_try(read_coords(y_coords, all_flags, .Y_SHORT_VECTOR, .Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR));
+
+
+
+            // this flag must be set on the first flags item if it is set.
+            // what it does is a mystery to me currently.
+            if flags[0] & .OVERLAP_SIMPLE {
+
+            }
             
         } else { // composite glyph description
 
