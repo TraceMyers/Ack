@@ -209,29 +209,28 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
         }
 
         table_data := array_view(as_array(font_data, u8), table.offset, table.length);
-        checksum := calculate_ttf_checksum(table_data);
-
-        if checksum != table.checksum && table.tag != "head" {
-            engine_error("ttf file corruption in table %. in-file checkum %, calculated %", table.tag, table.checksum, checksum);
-            return false;
-        }
 
         if !table.proc(table_data, *loading_font) {
             engine_error("failed to load table % in ttf font", table.tag);
             return false;
         }
-        
+
+        // need to do checksum after processing the table, because tables can be smaller
+        // than their allocations, and the checksum apparently should only be run over
+        // the table data, not the size in file.
+        table_data.count = loading_font.last_table_size;
+        checksum := calculate_ttf_checksum(table_data);
+
         if table.tag == "head" {
-            // the header table's checksum is supposed to exclude the 'checksum_adjustment' 
-            // field, so that has to be treated specially.
-            header_checksum := checksum - loading_font.header.checksum_adjustment;
-            if header_checksum != table.checksum {
-                engine_error("ttf file corruption in header table %. in-file checkum %, calculated %, adjustment %, base %", table.tag, table.checksum, header_checksum, loading_font.header.checksum_adjustment, checksum);
-                return false;
-                  // 772,275,163
-                // 3,185,856,219
-                // 1,109,112,329
-            }
+            // the header table's checksum includes a 'checksum_adjustment' field which
+            // makes the whole-file checksum always equal to a known constant. it needs
+            // to be subtracted to get the true header table checksum.
+            checksum -= loading_font.header.checksum_adjustment;
+        }
+
+        if checksum != table.checksum {
+            engine_error("corruption in table %. in-file checkum %, calculated %", table.tag, table.checksum, checksum);
+            return false;
         }
     }
 
@@ -261,6 +260,7 @@ Loading_Font :: struct {
     horizontal_metrics: Font_Horizontal_Metrics;
     glyph_offsets: []u32;
     code_point_to_glyph_index: Table(u32, u32);
+    last_table_size: int;
 }
 
 Table_Directory_Entry :: struct {
@@ -413,6 +413,7 @@ read_ttf_table_head :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
     s: Serializer;
     initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    defer lf.last_table_size = s.head;
 
     ttf_try(read(lf, *s, .FIXED,        *table_version));
     ttf_try(read(lf, *s, .FIXED,        *font_revision));
@@ -453,6 +454,7 @@ read_ttf_table_maxp :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
     s: Serializer;
     initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    defer lf.last_table_size = s.head;
 
     ttf_try(read(lf, *s, .FIXED,  *table_version));
     ttf_try(read(lf, *s, .USHORT, *num_glyphs));
@@ -471,19 +473,19 @@ read_ttf_table_maxp :: (table_data: []u8, lf: *Loading_Font) -> bool {
         engine_error("unsupported font type %", lf.type);
     }
 
-    ttf_try(read(lf, *s, .USHORT, *max_points));
-    ttf_try(read(lf, *s, .USHORT, *max_contours));
-    ttf_try(read(lf, *s, .USHORT, *max_composite_points));
-    ttf_try(read(lf, *s, .USHORT, *max_composite_contours));
-    ttf_try(read(lf, *s, .USHORT, *max_zones));
-    ttf_try(read(lf, *s, .USHORT, *max_twilight_points));
-    ttf_try(read(lf, *s, .USHORT, *max_storage));
-    ttf_try(read(lf, *s, .USHORT, *max_function_defs));
-    ttf_try(read(lf, *s, .USHORT, *max_instruction_defs));
-    ttf_try(read(lf, *s, .USHORT, *max_stack_elements));
-    ttf_try(read(lf, *s, .USHORT, *max_size_of_instructions));
-    ttf_try(read(lf, *s, .USHORT, *max_component_elements));
-    ttf_try(read(lf, *s, .USHORT, *max_component_depth));
+    ttf_try(read(*s, *max_points));
+    ttf_try(read(*s, *max_contours));
+    ttf_try(read(*s, *max_composite_points));
+    ttf_try(read(*s, *max_composite_contours));
+    ttf_try(read(*s, *max_zones));
+    ttf_try(read(*s, *max_twilight_points));
+    ttf_try(read(*s, *max_storage));
+    ttf_try(read(*s, *max_function_defs));
+    ttf_try(read(*s, *max_instruction_defs));
+    ttf_try(read(*s, *max_stack_elements));
+    ttf_try(read(*s, *max_size_of_instructions));
+    ttf_try(read(*s, *max_component_elements));
+    ttf_try(read(*s, *max_component_depth));
 
     return true;
 }
@@ -493,6 +495,7 @@ read_ttf_table_hhea :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
     s: Serializer;
     initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    defer lf.last_table_size = s.head;
 
     ttf_try(read(lf, *s, .FIXED,  *table_version));
     ttf_try(read(lf, *s, .FWORD,  *ascender));
@@ -526,6 +529,7 @@ read_ttf_table_hmtx :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
     s: Serializer;
     initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    defer lf.last_table_size = s.head;
 
     // at most one horizontal meteric per glyph.
     // if num_hmetrics < num_glyphs, the final hmetric repeats for all remaining glyphs.
@@ -546,6 +550,7 @@ read_ttf_table_hmtx :: (table_data: []u8, lf: *Loading_Font) -> bool {
 read_ttf_table_loca :: (table_data: []u8, lf: *Loading_Font) -> bool {
     s: Serializer;
     initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    defer lf.last_table_size = s.head;
     
     // inclusive range on purpose. last loca value is the end of the last glyph
 
@@ -576,6 +581,7 @@ read_ttf_table_loca :: (table_data: []u8, lf: *Loading_Font) -> bool {
 read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
     s: Serializer;
     initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    defer lf.last_table_size = s.head;
 
     table_version_number, table_count: u16;
 
@@ -678,7 +684,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
     format, length, version: u16 = ---;
     
-    ttf_try(read(lf, *s, .USHORT, *format));
+    ttf_try(read(*s, *format));
 
     if format != best_subtable.expected_format {
         engine_warning("format in subtable doesn't match expected format in cmap subtable header % but maybe it's because I'm a dingus.", format, fmt_verbose(best_subtable.*));
@@ -694,9 +700,9 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
     if format == {
     case 0;
-        ttf_try(read(lf, *s, .USHORT, *length));
+        ttf_try(read(*s, *length));
         try_set_subtable_length(*s, length);
-        ttf_try(read(lf, *s, .USHORT, *version));
+        ttf_try(read(*s, *version));
 
         glyph_id_array: [256]u8 = ---;
         ttf_try(read_bytes(*s, glyph_id_array.data, 256));
@@ -705,57 +711,48 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
             table_set(*lf.code_point_to_glyph_index, cast(u32) it_index, glyph_id);
         }
     case 4;
-        ttf_try(read(lf, *s, .USHORT, *length));
+        ttf_try(read(*s, *length));
         try_set_subtable_length(*s, length);
-        ttf_try(read(lf, *s, .USHORT, *version));
+        ttf_try(read(*s, *version));
 
         segment_count_x2, search_range, entry_selector, range_shift: u16 = ---;
-        ttf_try(read(lf, *s, .USHORT, *segment_count_x2));
-        ttf_try(read(lf, *s, .USHORT, *search_range));
-        ttf_try(read(lf, *s, .USHORT, *entry_selector));
-        ttf_try(read(lf, *s, .USHORT, *range_shift));
+        ttf_try(read(*s, *segment_count_x2));
+        ttf_try(read(*s, *search_range));
+        ttf_try(read(*s, *entry_selector));
+        ttf_try(read(*s, *range_shift));
         
         segment_count := segment_count_x2 / 2;
         if segment_count == 0 {
             engine_error("invalid segment count 0 in cmap subtable format 4");
             return false;
         }
-
+            // end_points := make_static_array(u16, number_of_contours,, temp);
+            // ttf_try(read_array_data(*s, *end_points, end_points.count));
         end_codes := make_static_array(u16, segment_count,, temp);
-        for 0..segment_count - 1 {
-            ttf_try(read(lf, *s, .USHORT, *end_codes[it]));
-        }
+        ttf_try(read_array_data(*s, *end_codes, end_codes.count));
         ttf_try(end_codes[end_codes.count-1] == 0xffff);
 
         reserved_padding: u16 = ---;
-        ttf_try(read(lf, *s, .USHORT, *reserved_padding));
+        ttf_try(read(*s, *reserved_padding));
 
         if reserved_padding != 0 {
             engine_warning("padding in cmap subtable format 4 should be 0 but was %", reserved_padding);
         }
 
         start_codes := make_static_array(u16, segment_count,, temp);
-        for 0..segment_count - 1 {
-            ttf_try(read(lf, *s, .USHORT, *start_codes[it]));
-        }
+        ttf_try(read_array_data(*s, *start_codes, start_codes.count));
         ttf_try(start_codes[start_codes.count-1] == 0xffff);
 
         id_deltas := make_static_array(u16, segment_count,, temp);
-        for 0..segment_count - 1 {
-            ttf_try(read(lf, *s, .USHORT, *id_deltas[it]));
-        }
+        ttf_try(read_array_data(*s, *id_deltas, id_deltas.count));
 
         id_offsets := make_static_array(u16, segment_count,, temp);
-        for 0..segment_count - 1 {
-            ttf_try(read(lf, *s, .USHORT, *id_offsets[it]));
-        }
+        ttf_try(read_array_data(*s, *id_offsets, id_offsets.count));
 
         remaining_size := s.memory.count - s.head;
 
         id_array := make_static_array(u16, remaining_size / 2,, temp);
-        for 0..id_array.count - 1{
-            ttf_try(read(lf, *s, .USHORT, *id_array[it]));
-        }
+        ttf_try(read_array_data(*s, *id_array, id_array.count));
         
         for segment : 0..segment_count-2 {
             start_code      := start_codes[segment];
@@ -763,7 +760,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
             id_delta        := id_deltas[segment];
             id_byte_offset  := id_offsets[segment];
 
-            ttf_try(start_code < end_code);
+            ttf_try(start_code <= end_code);
             ttf_try(end_code < 0xffff);
 
             for code_point : start_code..end_code {
@@ -827,6 +824,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
 read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
     engine_check(lf.profile.num_glyphs > 0);
+    lf.last_table_size = 0;
 
     for 0..lf.profile.num_glyphs-1 {
         glyph: []u8 = ---;
@@ -835,6 +833,7 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
         s: Serializer;
         initialize(*s, .READ, as_string(glyph), reverse_primitive_byte_order=true);
+        defer lf.last_table_size = max(lf.last_table_size, glyph.data - table_data.data + s.head);
 
         // todo: put data somewheres
         number_of_contours, x_min, y_min, x_max, y_max: u16 = ---;
@@ -852,7 +851,6 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
                 // todo: ?
                 continue;
             }
-
             // probably not temp...
             end_points := make_static_array(u16, number_of_contours,, temp);
             ttf_try(read_array_data(*s, *end_points, end_points.count));
@@ -963,22 +961,27 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
 }
 
 read_ttf_table_name :: (table_data: []u8, lf: *Loading_Font) -> bool {
+    lf.last_table_size = 0;
     return false;
 }
 
 read_ttf_table_post :: (table_data: []u8, lf: *Loading_Font) -> bool {
+    lf.last_table_size = 0;
     return false;
 }
 
 read_ttf_table_OS_2 :: (table_data: []u8, lf: *Loading_Font) -> bool {
+    lf.last_table_size = 0;
     return false;
 }
 
 read_ttf_table_kern :: (table_data: []u8, lf: *Loading_Font) -> bool {
+    lf.last_table_size = 0;
     return false;
 }
 
 read_ttf_table_GPOS :: (table_data: []u8, lf: *Loading_Font) -> bool {
+    lf.last_table_size = 0;
     return false;
 }
 
