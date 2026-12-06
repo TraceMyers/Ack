@@ -21,6 +21,8 @@
     PHYSICS_VALIDATION_LEVEL := Ack_Validation_Level.NORMAL,
     RENDER_VALIDATION_LEVEL  := Ack_Validation_Level.NORMAL,
 
+    BREAK_ON_RUN_OR_RETURN_FAILURE := false,
+
     ADD_TEXT_ENCODINGS:  []string = string.[], // see 'how to add text encodings' section
     ADD_ENCODE_FAILURES: []string = string.[], // see 'how to add text encodings' section
     ADD_CONTROL_MODES:   []string = string.[],
@@ -199,13 +201,13 @@ Game_Engine :: struct {
 }
 
 All_Game_System_Updates :: struct {
-    // before and after reading system input and calling input bindings
+    // before, during and after reading system input and calling input bindings
     input_update   := Game_System_Update.{update=update_input};
-    // before and after calcucs
+    // before, during and after calcucs fisucks
     physics_update := Game_System_Update.{update=update_physics};
-    // before and after rendering
+    // before, during and after rendering
     render_update  := Game_System_Update.{update=update_renderer};
-    // before and after updating engine.clock
+    // before, during and after updating engine.clock
     clock_update   := Game_System_Update.{update=update_clock};
 }
 

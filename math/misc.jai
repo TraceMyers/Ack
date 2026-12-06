@@ -221,7 +221,7 @@ ranges_overlap :: inline (a1: $T, a2: T, b1: T, b2: T) -> bool {
     if a1 < b1 {
         return a2 >= b1;
     } else {
-        return a2 <= b2;
+        return a1 <= b2;
     }
 }
 

@@ -115,6 +115,9 @@ run_or_return_failure :: ($proc_call: Code, do_log := true, do_log_error := true
     run_success := #insert proc_call;
     if !run_success {
         if do_log_error then log("failed while calling %", proc_name, flags=flags|.ERROR, loc=loc);
+        #if BREAK_ON_RUN_OR_RETURN_FAILURE {
+            debug_break();
+        }
         return,invoker false;
     }
 }
@@ -128,6 +131,9 @@ engine_run_or_return_failure :: ($code: Code, flags: Log_Flags=0, $log_proc: Eng
     if !run_success {
         #if fail_log_proc {
             fail_log_proc("% failed.", code_str, flags=flags, loc=loc);
+        }
+        #if BREAK_ON_RUN_OR_RETURN_FAILURE {
+            debug_break();
         }
         return,invoker false;
     }

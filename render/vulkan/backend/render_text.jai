@@ -46,12 +46,12 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
     font.path = copy_string(fonts_relative_path);
 
     s: Serializer;
-    initialize(*s, .READ, as_string(font_data), reverse_primitive_byte_order=true);
+    initialize(*s, .READ, font_data, reverse_primitive_byte_order=true);
 
     // file header
-    sfnt_version: Version;
+    version: Version;
     num_tables, search_range, entry_selector, range_shift: u16;
-    ttf_try(read(null, *s, .FIXED,  *sfnt_version)); 
+    ttf_try(read(null, *s, .FIXED,  *version)); 
     ttf_try(read(null, *s, .USHORT, *num_tables));
     ttf_try(read(null, *s, .USHORT, *search_range));
     ttf_try(read(null, *s, .USHORT, *entry_selector));
@@ -61,8 +61,8 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
     if version.major == 1 && version.minor == 0 && version.patch == 0 {
         font_type = .TRUETYPE;
     } else {
-        version_str := to_string(sfnt_version, 2,, temp);
-        versino_str.count = 4;
+        version_str := to_string(version, 2,, temp);
+        version_str.count = 4;
         if version_str == {
         case "OTTO";
             font_type = .OPENTYPE_CFF;
@@ -90,7 +90,7 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
         if font_type == .OPENTYPE_FONT_COLLECTION {
             engine_warning("run_whole_file_checksum was set to true, but font file % is a font collection, which does not make use of whole-file checksums. skipping whole-file checksum", fonts_relative_path);
         } else {
-            whole_file_checksum := calculate_ttf_checksum(font_data);
+            whole_file_checksum := calculate_ttf_checksum(as_array(font_data, u8));
             // every ttf/otf (that isn't a font collection) has a whole-file checksum
             // equalling this value due to a checksum adjustment value being written into
             // every file to make it true.
@@ -146,10 +146,16 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
         ttf_try(read(null, *s, .ULONG, *dummy_entry.offset));
         ttf_try(read(null, *s, .ULONG, *dummy_entry.length));
 
+        // kern tables are often excluded in order to force usage of GPOS for kerning
+        if tag_str == "kern" && dummy_entry.offset == 0 {
+            engine_warning("font % has kern table with offset 0. ignoring kern table", fonts_relative_path, flags=.VERBOSE_ONLY);
+            continue;
+        }
+
         for *table : loading_font.table_directory {
             if table.tag == tag_str {
                 if table.exists_in_file {
-                    engine_warning("found multiple tables with the same tag, which is considered invalid in a ttf file. to be permissive in the hopes that it's a minor error, the duplicate table is being skipped.", flags=.VERY_VERBOSE_ONLY);
+                    engine_warning("found multiple tables with the same tag, which is considered invalid in a truetype file. to be permissive in the hopes that it's a minor error, the duplicate table is being skipped.", flags=.VERBOSE_ONLY);
                     break;
                 }
 
@@ -175,16 +181,22 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
 
     for ti1 : 0..loading_font.table_directory.count-2 {
         table := *loading_font.table_directory[ti1];
+        if !table.exists_in_file {
+            continue;
+        }
         for ti2 : ti1+1..loading_font.table_directory.count-1 {
             other_table := *loading_font.table_directory[ti2];
-            if ranges_overlap(table.offset, table.offset + table.length, other_table.offset, other_table.offset + other_table.length) {
-                engine_error("found tables with overlapping data ranges: % and %", table.*, other_table.*);
+            if !other_table.exists_in_file {
+                continue;
+            }
+            if ranges_overlap(table.offset, table.offset + table.length-1, other_table.offset, other_table.offset + other_table.length-1) {
+                engine_error("found tables with overlapping data ranges: % and %\n begin 1: %, end 1: %, begin 2: %, end 2: %", table.*, other_table.*, table.offset, table.offset + table.length-1, other_table.offset, other_table.offset + other_table.length-1);
                 return false;
             }
         }
     }
 
-    init(*loading_font.code_point_to_glyph_index, 1024,, temp);
+    table_resize(*loading_font.code_point_to_glyph_index, 1024,, temp);
     defer deinit(*loading_font.code_point_to_glyph_index);
 
     for table, ti : loading_font.table_directory {
@@ -197,11 +209,7 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
         }
 
         table_data := array_view(as_array(font_data, u8), table.offset, table.length);
-        checksum, success := calculate_ttf_checksum(table_data);
-
-        if !success {
-            return false;
-        }
+        checksum := calculate_ttf_checksum(table_data);
 
         if checksum != table.checksum && table.tag != "head" {
             engine_error("ttf file corruption in table %. in-file checkum %, calculated %", table.tag, table.checksum, checksum);
@@ -216,10 +224,13 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
         if table.tag == "head" {
             // the header table's checksum is supposed to exclude the 'checksum_adjustment' 
             // field, so that has to be treated specially.
-            header_checksum := checksum - lf.header.checksum_adjustment;
+            header_checksum := checksum - loading_font.header.checksum_adjustment;
             if header_checksum != table.checksum {
-                engine_error("ttf file corruption in header table %. in-file checkum %, calculated %", table.tag, table.checksum, header_checksum);
+                engine_error("ttf file corruption in header table %. in-file checkum %, calculated %, adjustment %, base %", table.tag, table.checksum, header_checksum, loading_font.header.checksum_adjustment, checksum);
                 return false;
+                  // 772,275,163
+                // 3,185,856,219
+                // 1,109,112,329
             }
         }
     }
@@ -401,25 +412,25 @@ read_ttf_table_head :: (table_data: []u8, lf: *Loading_Font) -> bool {
     using lf.header;
 
     s: Serializer;
-    initialize(*s, .READ, as_string(table_data), true);
+    initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
 
     ttf_try(read(lf, *s, .FIXED,        *table_version));
     ttf_try(read(lf, *s, .FIXED,        *font_revision));
-    ttf_try(read(lf, *s, .ULONG,        *checksum_adjustment));
-    ttf_try(read(lf, *s, .ULONG,        *magic_number));
-    ttf_try(read(lf, *s, .USHORT,       *flags));
-    ttf_try(read(lf, *s, .USHORT,       *units_per_em));
+    ttf_try(read(*s,                    *checksum_adjustment));
+    ttf_try(read(*s,                    *magic_number));
+    ttf_try(read(*s,                    *flags));
+    ttf_try(read(*s,                    *units_per_em));
     ttf_try(read(lf, *s, .LONGDATETIME, *created));
     ttf_try(read(lf, *s, .LONGDATETIME, *modified));
     ttf_try(read(lf, *s, .FWORD,        *x_min));
     ttf_try(read(lf, *s, .FWORD,        *y_min));
     ttf_try(read(lf, *s, .FWORD,        *x_max));
     ttf_try(read(lf, *s, .FWORD,        *y_max));
-    ttf_try(read(lf, *s, .USHORT,       *mac_style));
-    ttf_try(read(lf, *s, .USHORT,       *smallest_readable_size_in_pixels));
-    ttf_try(read(lf, *s, .SHORT,        *font_direction_hint));
-    ttf_try(read(lf, *s, .SHORT,        *index_to_loc_format));
-    ttf_try(read(lf, *s, .SHORT,        *glyph_data_format));
+    ttf_try(read(*s,                    *mac_style));
+    ttf_try(read(*s,                    *smallest_readable_size_in_pixels));
+    ttf_try(read(*s,                    *font_direction_hint));
+    ttf_try(read(*s,                    *index_to_loc_format));
+    ttf_try(read(*s,                    *glyph_data_format));
 
     // valid range
     ttf_try(units_per_em >= 16 && units_per_em <= 16384); 
@@ -441,7 +452,7 @@ read_ttf_table_maxp :: (table_data: []u8, lf: *Loading_Font) -> bool {
     using lf.profile;
 
     s: Serializer;
-    initialize(*s, .READ, as_string(table_data), true);
+    initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
 
     ttf_try(read(lf, *s, .FIXED,  *table_version));
     ttf_try(read(lf, *s, .USHORT, *num_glyphs));
@@ -481,7 +492,7 @@ read_ttf_table_hhea :: (table_data: []u8, lf: *Loading_Font) -> bool {
     using lf.horizontal_header;
 
     s: Serializer;
-    initialize(*s, .READ, as_string(table_data), true);
+    initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
 
     ttf_try(read(lf, *s, .FIXED,  *table_version));
     ttf_try(read(lf, *s, .FWORD,  *ascender));
@@ -503,7 +514,7 @@ read_ttf_table_hhea :: (table_data: []u8, lf: *Loading_Font) -> bool {
     }
 
     // at most one horizontal metric per glyph, at least one for all. 
-    ttf_try(num_hmetrics > 0 && num_hmetrics <= lf.header.num_glyphs);
+    ttf_try(num_hmetrics > 0 && num_hmetrics <= lf.profile.num_glyphs);
     // only valid version as far as I'm aware
     ttf_try(table_version.major == 1 && table_version.minor == 0 && table_version.patch == 0);
 
@@ -514,12 +525,12 @@ read_ttf_table_hmtx :: (table_data: []u8, lf: *Loading_Font) -> bool {
     using lf.horizontal_metrics;
 
     s: Serializer;
-    initialize(*s, .READ, as_string(table_data), true);
+    initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
 
     // at most one horizontal meteric per glyph.
     // if num_hmetrics < num_glyphs, the final hmetric repeats for all remaining glyphs.
     // there is always exactly one left side bearing per glyph.
-    metrics = make_static_array(Horizontal_Metric, lf.header.num_glyphs);
+    metrics = make_static_array(Horizontal_Metric, lf.profile.num_glyphs);
     for *metric : metrics {
         if it_index < lf.horizontal_header.num_hmetrics {
             ttf_try(read(lf, *s, .UFWORD, *metric.advance_width));
@@ -534,23 +545,24 @@ read_ttf_table_hmtx :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
 read_ttf_table_loca :: (table_data: []u8, lf: *Loading_Font) -> bool {
     s: Serializer;
-    initialize(*s, .READ, as_string(table_data), true);
+    initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
     
     // inclusive range on purpose. last loca value is the end of the last glyph
 
-    lf.glyph_offsets = make_static_array(u32, lf.header.num_glyphs+1);
+    lf.glyph_offsets = make_static_array(u32, lf.profile.num_glyphs+1);
 
     glyf_table := find_table(lf, "glyf");
     ttf_try(glyf_table != null);
 
     prev_value: u32;
-    for 0..lf.header.num_glyphs {
+    for 0..lf.profile.num_glyphs {
         offset := *lf.glyph_offsets[it];
         if lf.header.index_to_loc_format == .SHORT {
-            ttf_try(read(lf, *s, .USHORT, offset));
-            lf.glyph_offsets[it] *= 2;
+            short: u16 = ---;
+            ttf_try(read(*s, *short));
+            offset.* = (cast(u32) short) * 2;
         } else { // .LONG
-            ttf_try(read(lf, *s, .ULONG, offset));
+            ttf_try(read(*s, offset));
         }
         if it > 0 {
             ttf_try(offset.* >= lf.glyph_offsets[it-1]);
@@ -563,7 +575,7 @@ read_ttf_table_loca :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
 read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
     s: Serializer;
-    initialize(*s, .READ, as_string(table_data), true);
+    initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
 
     table_version_number, table_count: u16;
 
@@ -675,7 +687,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
     try_set_subtable_length :: (s: *Serializer, length: u32) #expand {
         if length > s.memory.count {
             engine_error("cmap subtable length % greater than remaining byte count %", length, s.memory.count);
-            `return false;
+            return,invoker false;
         }
         s.memory.count = length;
     }
@@ -689,7 +701,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
         glyph_id_array: [256]u8 = ---;
         ttf_try(read_bytes(*s, glyph_id_array.data, 256));
         for glyph_id : glyph_id_array {
-            ttf_try(glyph_id < lf.header.num_glyphs);
+            ttf_try(glyph_id < lf.profile.num_glyphs);
             table_set(*lf.code_point_to_glyph_index, cast(u32) it_index, glyph_id);
         }
     case 4;
@@ -770,7 +782,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
                     glyph_id = (cast(u32) code_point + id_delta) & 0xffff;
                 }
 
-                ttf_try(glyph_id < lf.header.num_glyphs);
+                ttf_try(glyph_id < lf.profile.num_glyphs);
                 table_set(*lf.code_point_to_glyph_index, cast(u32) code_point, glyph_id);
             }
         }
@@ -799,8 +811,8 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
             for code_point : start_code..end_code {
                 glyph_id := cast(s64) start_glyph_id + (cast(s64) code_point - start_code);
-                ttf_try(glyph_id >= 0 && glyph_id < lf.header.num_glyphs);
-                table_set(*lf.code_point_to_glyph_index, code_point, glyph_id);
+                ttf_try(glyph_id >= 0 && glyph_id < lf.profile.num_glyphs);
+                table_set(*lf.code_point_to_glyph_index, code_point, xx glyph_id);
             }
 
             prev_start_code, prev_end_code = start_code, end_code;
@@ -814,15 +826,15 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
 }
 
 read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
-    engine_check(lf.header.num_glyphs > 0);
+    engine_check(lf.profile.num_glyphs > 0);
 
-    for 0..lf.header.num_glyphs-1 {
+    for 0..lf.profile.num_glyphs-1 {
         glyph: []u8 = ---;
         glyph.data  = *table_data[lf.glyph_offsets[it]];
         glyph.count = lf.glyph_offsets[it+1] - lf.glyph_offsets[it];
 
         s: Serializer;
-        initialize(*s, .READ, as_string(glyph), true);
+        initialize(*s, .READ, as_string(glyph), reverse_primitive_byte_order=true);
 
         // todo: put data somewheres
         number_of_contours, x_min, y_min, x_max, y_max: u16 = ---;
@@ -875,6 +887,7 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
             all_flags := make_static_array(Glyph_Coord_Flags, point_count,, temp);
             flags_i: int;
+            flags_scope :: #scope_current;
 
             add_flags :: (flags: Glyph_Coord_Flags, caller := #scope_caller) -> bool #expand {
                 if caller.flags_i >= caller.all_flags.count {
@@ -885,27 +898,27 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
                 return true;
             }
 
-            while flags_i < flags.count {
+            while flags_i < all_flags.count {
                 flags: Glyph_Coord_Flags = ---;
                 ttf_try(read(*s, *flags));
-                ttf_try(add_flags(flags));
+                ttf_try(add_flags(flags, flags_scope));
 
-                if flag & .REPEAT_FLAG {
+                if flags & .REPEAT_FLAG {
                     repeat_count: u8;
                     ttf_try(read(*s, *repeat_count));
                     ttf_try(repeat_count > 0); // otherwise, repeat flag doesn't make sense
                     for 0..repeat_count-1 {
-                        ttf_try(add_flags(flags));
+                        ttf_try(add_flags(flags, flags_scope));
                     }
                 }
             }
 
-            read_coords :: (coords: []u16, all_flags: []Glyph_Coord_Flags, is_byte: Glyph_Coord_Flags, is_repeat_or_positive: Glyph_Coord_Flags) -> bool {
+            read_coords :: (s: *Serializer, coords: []s16, all_flags: []Glyph_Coord_Flags, is_byte: Glyph_Coord_Flags, is_repeat_or_positive: Glyph_Coord_Flags) -> bool {
                 for 0..coords.count-1 {
                     flags := all_flags[it];
 
                     if (flags & is_byte) != 0 {
-                        if !read(*s, cast(*u8) *coords[it]) {
+                        if !read(s, cast(*u8) *coords[it]) {
                             return false;
                         }
                         if (flags & is_repeat_or_positive) == 0 {
@@ -918,7 +931,7 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
                         }
                         coords[it] = coords[it-1];
                     } else {
-                        if !read(*s, *coords[it]) {
+                        if !read(s, *coords[it]) {
                             return false;
                         }
                     }
@@ -929,14 +942,16 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
             x_coords := make_static_array(s16, point_count,, temp);
             y_coords := make_static_array(s16, point_count,, temp);
 
-            ttf_try(read_coords(x_coords, all_flags, .X_SHORT_VECTOR, .X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR));
-            ttf_try(read_coords(y_coords, all_flags, .Y_SHORT_VECTOR, .Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR));
+            ttf_try(read_coords(*s, x_coords, all_flags, .X_SHORT_VECTOR, .X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR));
+            ttf_try(read_coords(*s, y_coords, all_flags, .Y_SHORT_VECTOR, .Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR));
 
-
+            for 0..x_coords.count-1 {
+                engine_log("x delta: %, y delta: %", x_coords[it], y_coords[it]);
+            }
 
             // this flag must be set on the first flags item if it is set.
             // what it does is a mystery to me currently.
-            if flags[0] & .OVERLAP_SIMPLE {
+            if all_flags[0] & .OVERLAP_SIMPLE {
 
             }
             
@@ -944,6 +959,7 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
         }
     }
+    return true;
 }
 
 read_ttf_table_name :: (table_data: []u8, lf: *Loading_Font) -> bool {
@@ -966,26 +982,26 @@ read_ttf_table_GPOS :: (table_data: []u8, lf: *Loading_Font) -> bool {
     return false;
 }
 
-calculate_ttf_checksum :: (file_data: []u8) -> u32, bool {
+calculate_ttf_checksum :: (file_data: []u8) -> u32 {
     i: int;
     sum: u32;
     while i < file_data.count {
         // big-endian to little-endian, accounting for variable padding at the end of the data
         remaining_count := file_data.count - i;
         if remaining_count >= 4 {
-            sum += (file_data[i+0] << 24) 
-                |  (file_data[i+1] << 16) 
-                |  (file_data[i+2] << 8) 
-                |  (file_data[i+3]);
+            sum += ((cast(u32) file_data[i+0]) << 24) 
+                |  ((cast(u32) file_data[i+1]) << 16) 
+                |  ((cast(u32) file_data[i+2]) << 8) 
+                |  ((cast(u32) file_data[i+3]));
         } else if remaining_count == 3 {
-            sum += (file_data[i+0] << 16) 
-                |  (file_data[i+1] << 8) 
-                |  (file_data[i+2]);
+            sum += ((cast(u32) file_data[i+0]) << 16) 
+                |  ((cast(u32) file_data[i+1]) << 8) 
+                |  ((cast(u32) file_data[i+2]));
         } else if remaining_count == 2 {
-            sum += (file_data[i+0] << 8) 
-                |  (file_data[i+1]);
+            sum += ((cast(u32) file_data[i+0]) << 8) 
+                |  ((cast(u32) file_data[i+1]));
         } else {
-            sum += (file_data[i+0]);
+            sum += ((cast(u32) file_data[i+0]));
         }
         i += 4;
     }
