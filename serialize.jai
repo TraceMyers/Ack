@@ -198,7 +198,11 @@ serialize_dynamic_array_data :: (using buffer: *Serializer, array: *[..]$T, arra
     }
 
     #if mode == .WRITE {
-        memcpy(memory.data + head, array.data, array_size);
+        dst := cast(*T) (memory.data + head);
+        memcpy(dst, array.data, array_size);
+        #if size_of(T) > 1 {
+            if reverse_byte_order then array_data_reverse_byte_order(dst, array_count);
+        }
     } else {
         if array.data == null {
             array_resize(array, array_count, false);
@@ -206,6 +210,9 @@ serialize_dynamic_array_data :: (using buffer: *Serializer, array: *[..]$T, arra
             return false;
         }
         memcpy(array.data, memory.data + head, array_size);
+        #if size_of(T) > 1 {
+            if reverse_byte_order then array_reverse_byte_order(array.*);
+        }
     }
 
     head = new_head;
@@ -268,7 +275,11 @@ serialize_array_data :: (using buffer: *Serializer, array: *[]$T, array_count: s
     }
 
     #if mode == .WRITE {
-        memcpy(memory.data + head, array.data, array_size);
+        dst := cast(*T) (memory.data + head);
+        memcpy(dst, array.data, array_size);
+        #if size_of(T) > 1 {
+            if reverse_byte_order then array_data_reverse_byte_order(dst, array_count);
+        }
     } else {
         if array.data == null {
             use_allocator := ifx read_array_allocator.proc != null then read_array_allocator else allocator;
@@ -279,6 +290,9 @@ serialize_array_data :: (using buffer: *Serializer, array: *[]$T, array_count: s
             return false;
         }
         memcpy(array.data, memory.data + head, array_size);
+        #if size_of(T) > 1 {
+            if reverse_byte_order then array_reverse_byte_order(array.*);
+        }
     }
 
     head = new_head;
@@ -451,76 +465,6 @@ reverse_bytes :: (in: *$T)
     }
 }
 
-reverse_bytes :: inline (in: $T) -> T
-#modify {
-    tinfo := T.(*Type_Info);
-    if tinfo.type == {
-    case .INTEGER; 
-        #through;
-    case .FLOAT; 
-        #through;
-    case .BOOL; 
-        #through;
-    case .ENUM;
-        return true;
-    }
-    return false;
-} {
-    out: T = ---;
-    TYPE_SIZE :: #run T.(*Type_Info).runtime_size;
-    #if TYPE_SIZE == {
-    case 1;
-        return in;
-    case;
-        reverse_bytes((*out).(*u8), (*in).(*u8), TYPE_SIZE);
-    }
-    return out;
-}
-
-reverse_bytes :: (bytes_out: *u8, bytes_in: *u8, $size: s64) {
-    engine_check(size > 0);
-    #if size == {
-    case 1;
-        bytes_out.* = bytes_in.*;
-    case 2;
-        bytes_out[0], 
-        bytes_out[1]  = 
-                        bytes_in[1], 
-                        bytes_in[0];
-    case 4;
-        bytes_out[0],
-        bytes_out[1],
-        bytes_out[2],
-        bytes_out[3]  =
-                        bytes_in[3],
-                        bytes_in[2],
-                        bytes_in[1],
-                        bytes_in[0];
-    case 8;
-        bytes_out[0],
-        bytes_out[1],
-        bytes_out[2],
-        bytes_out[3],
-        bytes_out[4],
-        bytes_out[5],
-        bytes_out[6],
-        bytes_out[7]  =
-                        bytes_in[7],
-                        bytes_in[6],
-                        bytes_in[5],
-                        bytes_in[4],
-                        bytes_in[3],
-                        bytes_in[2],
-                        bytes_in[1],
-                        bytes_in[0];
-    case;
-        engine_check(bytes_out != bytes_in, "can't do byte swaps in a for loop (not sure why), so pointers should not alias");
-        for 0..size-1 {
-            bytes_out[it] = bytes_in[(size-1)-it];
-        }
-    }
-}
-
 // -----------------------------------------------------------------------------------
 // ----------------------------------------------------------------- :Internal Helpers
 
@@ -533,7 +477,8 @@ internal_write_primitive :: inline (using buffer: *Serializer, primitive: *$T) {
             reverse_bytes(*copy);
             memcpy(memory.data + head, *copy, size_of(T));
         } else {
-            reverse_bytes(memory.data + head, primitive.(*u8), size_of(T));
+            dst  := cast(*T) (memory.data + head);
+            dst.* = byte_swap(primitive.*);
         }
     } else {
         #if #complete align_mode == {
@@ -553,7 +498,7 @@ internal_read_primitive :: inline (using buffer: *Serializer, primitive: *$T) {
             memcpy(primitive, memory.data + head, size_of(T));
             reverse_bytes(primitive); 
         } else {
-            reverse_bytes(primitive.(*u8), memory.data + head, size_of(T));
+            primitive.* = byte_swap((cast(*T) (memory.data + head)).*);
         }
     } else {
         #if #complete align_mode == {
@@ -785,9 +730,6 @@ serialize_test :: () -> bool {
         reset_head_with_mode(*s, .READ);
         test_condition(read_out(*s, u32) == v);
     }
-
-    test_condition(reverse_bytes(cast(u32) 0x11223344) == 0x44332211);
-    test_condition(reverse_bytes(cast(s16) 0x0102) == 0x0201);
 
     // --- reading past the end of a dynamic buffer fails instead of growing it
     {

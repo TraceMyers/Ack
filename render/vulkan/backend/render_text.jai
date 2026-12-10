@@ -24,9 +24,9 @@ init_render_text :: () -> bool {
 // resumming every doubleword from head to tail in the file. every table already
 // has its own checksum, and every procedure should already be checking the validity
 // of memory ranges, so it is largely redundant. if the error you get back seems odd,
-// try turning on run_whole_file_checksum, and that will probably tell you if the error
+// try failing or warning on the whole-file checksum, and that will probably tell you if the error
 // is due to file corruption.
-load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_file_checksum := false) -> bool {
+load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, whole_file_checksum_error_response := Error_Response.IGNORE, table_checksum_error_response := Error_Response.FAIL) -> bool {
     auto_release_temp();
 
     engine_log("loading font %", fonts_relative_path, flags=.VERBOSE_ONLY);
@@ -86,22 +86,27 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
         return false;
     }
 
-    if run_whole_file_checksum {
+    if whole_file_checksum_error_response != .IGNORE {
         if font_type == .OPENTYPE_FONT_COLLECTION {
-            engine_warning("run_whole_file_checksum was set to true, but font file % is a font collection, which does not make use of whole-file checksums. skipping whole-file checksum", fonts_relative_path);
+            engine_warning("run_whole_file_checksum was set to run, but font file % is a font collection, which does not make use of whole-file checksums. skipping whole-file checksum", fonts_relative_path);
         } else {
             whole_file_checksum := calculate_ttf_checksum(as_array(font_data, u8));
             // every ttf/otf (that isn't a font collection) has a whole-file checksum
             // equalling this value due to a checksum adjustment value being written into
             // every file to make it true.
             if whole_file_checksum != 0xB1B0AFBA {
-                engine_error("ttf file corruption detected via whole-file checksum. should have equalled 0xb1b0afba, but was %", whole_file_checksum);
-                return false;
+                error_text := tprint("ttf file corruption detected via whole-file checksum. should have equalled 0xb1b0afba, but was %", whole_file_checksum);
+                if whole_file_checksum_error_response == .FAIL {
+                    engine_error(error_text);
+                    return false;
+                } else {
+                    engine_warning("%. whole file checksum error response set to WARN. continuing.", error_text);
+                }
             }
         }
     }
 
-    loading_font := Loading_Font.{font=font, type=font_type};
+    loading_font := Loading_Font.{file_data=font_data, font=font, type=font_type};
 
     // ttf format goes 1. file header, 2. table directory entries, 3. table data.
     // each directory entry corresponds to a table within the table data section.
@@ -196,9 +201,6 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
         }
     }
 
-    table_resize(*loading_font.code_point_to_glyph_index, 1024,, temp);
-    defer deinit(*loading_font.code_point_to_glyph_index);
-
     for table, ti : loading_font.table_directory {
         if !table.exists_in_file {
             if table.required {
@@ -211,26 +213,16 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, run_whole_
         table_data := array_view(as_array(font_data, u8), table.offset, table.length);
 
         if !table.proc(table_data, *loading_font) {
-            engine_error("failed to load table % in ttf font", table.tag);
+            engine_error("failed to load table '%' in truetype font", table.tag);
             return false;
         }
 
-        // need to do checksum after processing the table, because tables can be smaller
-        // than their allocations, and the checksum apparently should only be run over
-        // the table data, not the size in file.
-        table_data.count = loading_font.last_table_size;
-        checksum := calculate_ttf_checksum(table_data);
-
-        if table.tag == "head" {
-            // the header table's checksum includes a 'checksum_adjustment' field which
-            // makes the whole-file checksum always equal to a known constant. it needs
-            // to be subtracted to get the true header table checksum.
-            checksum -= loading_font.header.checksum_adjustment;
-        }
-
-        if checksum != table.checksum {
-            engine_error("corruption in table %. in-file checkum %, calculated %", table.tag, table.checksum, checksum);
-            return false;
+        if table_checksum_error_response == .FAIL {
+            ttf_try(validate_table_checksum(*loading_font, table));
+        } else if table_checksum_error_response == .WARN {
+            if !validate_table_checksum(*loading_font, table) {
+                engine_warning("table % has bad checksum, but the table checksum error response is set to WARN. continuing", table.tag);
+            }
         }
     }
 
@@ -251,6 +243,7 @@ find_table :: (lf: *Loading_Font, tag: string) -> *Table_Directory_Entry {
 }
 
 Loading_Font :: struct {
+    file_data: string;
     using font: *Font;
     table_directory: []Table_Directory_Entry;
     type: Font_Type;
@@ -259,7 +252,6 @@ Loading_Font :: struct {
     horizontal_header: Font_Horizontal_Header;
     horizontal_metrics: Font_Horizontal_Metrics;
     glyph_offsets: []u32;
-    code_point_to_glyph_index: Table(u32, u32);
     last_table_size: int;
 }
 
@@ -508,7 +500,8 @@ read_ttf_table_hhea :: (table_data: []u8, lf: *Loading_Font) -> bool {
     ttf_try(read(lf, *s, .SHORT,  *caret_slope_rise));
     ttf_try(read(lf, *s, .SHORT,  *caret_slope_run));
     ttf_try(read(lf, *s, .SHORT,  *caret_offset));
-    ttf_try(read(*s,              *reserved));
+    reserved_slice := array_view(reserved, 0, reserved.count);
+    ttf_try(read_array_data(*s, *reserved_slice, reserved_slice.count));
     ttf_try(read(lf, *s, .SHORT,  *metric_data_format));
     ttf_try(read(lf, *s, .USHORT, *num_hmetrics));
 
@@ -581,7 +574,8 @@ read_ttf_table_loca :: (table_data: []u8, lf: *Loading_Font) -> bool {
 read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
     s: Serializer;
     initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
-    defer lf.last_table_size = s.head;
+    // lf.last_table_size = floor_to_power_of_two_multiple(table_data.count, 4);
+    lf.last_table_size = table_data.count;
 
     table_version_number, table_count: u16;
 
@@ -708,7 +702,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
         ttf_try(read_bytes(*s, glyph_id_array.data, 256));
         for glyph_id : glyph_id_array {
             ttf_try(glyph_id < lf.profile.num_glyphs);
-            table_set(*lf.code_point_to_glyph_index, cast(u32) it_index, glyph_id);
+            table_set(*lf.font.code_point_to_glyph, cast(u32) it_index, {index=glyph_id});
         }
     case 4;
         ttf_try(read(*s, *length));
@@ -726,8 +720,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
             engine_error("invalid segment count 0 in cmap subtable format 4");
             return false;
         }
-            // end_points := make_static_array(u16, number_of_contours,, temp);
-            // ttf_try(read_array_data(*s, *end_points, end_points.count));
+
         end_codes := make_static_array(u16, segment_count,, temp);
         ttf_try(read_array_data(*s, *end_codes, end_codes.count));
         ttf_try(end_codes[end_codes.count-1] == 0xffff);
@@ -743,7 +736,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
         ttf_try(read_array_data(*s, *start_codes, start_codes.count));
         ttf_try(start_codes[start_codes.count-1] == 0xffff);
 
-        id_deltas := make_static_array(u16, segment_count,, temp);
+        id_deltas := make_static_array(s16, segment_count,, temp);
         ttf_try(read_array_data(*s, *id_deltas, id_deltas.count));
 
         id_offsets := make_static_array(u16, segment_count,, temp);
@@ -764,23 +757,25 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
             ttf_try(end_code < 0xffff);
 
             for code_point : start_code..end_code {
-                glyph_id: u32;
+                glyph_id: u16;
 
                 if id_byte_offset != 0 {
-                    id_index_offset := cast(s64) (id_byte_offset / 2) - (segment_count - segment);
+                    id_index_offset := (cast(s64) (id_byte_offset / 2)) - (segment_count - segment);
                     id_index := id_index_offset + (code_point - start_code);
                     ttf_try(id_index >= 0 && id_index < id_array.count);
-                    glyph_id = cast(u32) id_array[id_index];
+                    glyph_id = id_array[id_index];
                     if glyph_id == 0 {
                         continue;
                     }
-                    glyph_id = (glyph_id + id_delta) & 0xffff;
+                    glyph_id = xx ((cast(s32) id_delta + cast(s32) glyph_id) & 0xffff);
+                    ttf_try(glyph_id < lf.profile.num_glyphs);
                 } else {
-                    glyph_id = (cast(u32) code_point + id_delta) & 0xffff;
+                    glyph_id = xx ((cast(s32) id_delta + cast(s32) code_point) & 0xffff);
+                    ttf_try(glyph_id < lf.profile.num_glyphs);
                 }
 
-                ttf_try(glyph_id < lf.profile.num_glyphs);
-                table_set(*lf.code_point_to_glyph_index, cast(u32) code_point, glyph_id);
+                // ttf_try(glyph_id < lf.profile.num_glyphs);
+                table_set(*lf.font.code_point_to_glyph, cast(u32) code_point, {index=glyph_id});
             }
         }
     case 12;
@@ -809,7 +804,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
             for code_point : start_code..end_code {
                 glyph_id := cast(s64) start_glyph_id + (cast(s64) code_point - start_code);
                 ttf_try(glyph_id >= 0 && glyph_id < lf.profile.num_glyphs);
-                table_set(*lf.code_point_to_glyph_index, code_point, xx glyph_id);
+                table_set(*lf.code_point_to_glyph, code_point, {index=xx glyph_id});
             }
 
             prev_start_code, prev_end_code = start_code, end_code;
@@ -822,38 +817,68 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
     return true;
 }
 
+// It means: contour k covers the point indices from 
+//   end_points[k-1] + 1 through end_points[k], inclusive.
+                                                                                                        
+//   end_points stores the index of the last point of each contour, so each contour starts right after the 
+//   previous one ended, and the first starts at 0.
+  
+//   For example, with end_points = [3, 8, 11]:                                                            
+                                                                                                        
+//   ┌─────────┬─────────┐                                                                                 
+//   │ Contour │ Points  │
+//   ├─────────┼─────────┤                                                                                 
+//   │ 0       │ 0 to 3  │
+//   ├─────────┼─────────┤                                                                                 
+//   │ 1       │ 4 to 8  │                                                                                 
+//   ├─────────┼─────────┤
+//   │ 2       │ 9 to 11 │
+//   └─────────┴─────────┘                    
+
 read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
     engine_check(lf.profile.num_glyphs > 0);
     lf.last_table_size = 0;
 
-    for 0..lf.profile.num_glyphs-1 {
-        glyph: []u8 = ---;
-        glyph.data  = *table_data[lf.glyph_offsets[it]];
-        glyph.count = lf.glyph_offsets[it+1] - lf.glyph_offsets[it];
+    // declared outside of the for loop scope because otherwise the compiler messes up
+    // the backing data size and makes it 64 bit.
+    Glyph_Coord_Flags :: enum_flags u8 {
+        ON_CURVE_POINT;
+        X_SHORT_VECTOR;
+        Y_SHORT_VECTOR;
+        REPEAT_FLAG;
+        X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR;
+        Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR;
+        OVERLAP_SIMPLE;
+        RESERVED;
+    }
+
+    for *font, code_point: lf.font.code_point_to_glyph {
+        glyph_index := font.index;
+        ttf_try(glyph_index >= 0 && glyph_index < lf.profile.num_glyphs);
+
+        glyph_data_size := lf.glyph_offsets[glyph_index+1] - lf.glyph_offsets[glyph_index];
+        if glyph_data_size == 0 {
+            engine_warning("font %, found size 0 glyph at index %, code point %", lf.path, glyph_index, code_point, flags=.VERBOSE_ONLY);
+            continue;
+        }
+        glyph := array_view(table_data, lf.glyph_offsets[glyph_index], glyph_data_size);
 
         s: Serializer;
         initialize(*s, .READ, as_string(glyph), reverse_primitive_byte_order=true);
         defer lf.last_table_size = max(lf.last_table_size, glyph.data - table_data.data + s.head);
 
         // todo: put data somewheres
-        number_of_contours, x_min, y_min, x_max, y_max: u16 = ---;
+        number_of_contours, x_min, y_min, x_max, y_max: s16 = ---;
         ttf_try(read(*s, *number_of_contours));
         ttf_try(read(*s, *x_min)); // lower left
         ttf_try(read(*s, *y_min));
         ttf_try(read(*s, *x_max)); // upper right
         ttf_try(read(*s, *y_max));
-        
-        if number_of_contours >= 0 { // simple glyph description
-            if number_of_contours == 0 {
-                // according to ms docs, no more info is needed from glyf table
-                // data about how to operate on 'phantom points' may come from elsewhere,
-                // whatever that means.
-                // todo: ?
-                continue;
-            }
+
+        if number_of_contours > 0 { // simple glyph description
             // probably not temp...
-            end_points := make_static_array(u16, number_of_contours,, temp);
-            ttf_try(read_array_data(*s, *end_points, end_points.count));
+            font.contours = make_static_array(u16, number_of_contours); 
+            ttf_try(read_array_data(*s, *font.contours, font.contours.count));
 
             instruction_length: u16 = ---;
             ttf_try(read(*s, *instruction_length));
@@ -868,84 +893,80 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
             }
 
             // this is the worst format I have ever experienced
-
-            Glyph_Coord_Flags :: enum_flags u8 {
-                ON_CURVE_POINT;
-                X_SHORT_VECTOR;
-                Y_SHORT_VECTOR;
-                REPEAT_FLAG;
-                X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR;
-                Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR;
-                OVERLAP_SIMPLE;
-                RESERVED;
-            }
             
-            point_count := end_points[end_points.count-1] + 1;
+            point_count := font.contours[font.contours.count-1] + 1;
             ttf_try(point_count > 0);
 
+            font.points = make_static_array(Glyph_Point, point_count);
+            font_points := font.points;
+
             all_flags := make_static_array(Glyph_Coord_Flags, point_count,, temp);
-            flags_i: int;
+            point_index: int;
+
             flags_scope :: #scope_current;
 
-            add_flags :: (flags: Glyph_Coord_Flags, caller := #scope_caller) -> bool #expand {
-                if caller.flags_i >= caller.all_flags.count {
+            add_flags :: (flags: Glyph_Coord_Flags, caller: Scope) -> bool #expand {
+                if caller.point_index >= caller.all_flags.count {
                     return false;
                 }
-                caller.all_flags[caller.flags_i] = flags;
-                caller.flags_i += 1;
+                caller.all_flags[caller.point_index] = flags;
+                caller.font_points[caller.point_index].on_curve = (flags & .ON_CURVE_POINT) != 0;
+                caller.point_index += 1;
                 return true;
             }
 
-            while flags_i < all_flags.count {
+            while point_index < all_flags.count {
                 flags: Glyph_Coord_Flags = ---;
                 ttf_try(read(*s, *flags));
                 ttf_try(add_flags(flags, flags_scope));
 
-                if flags & .REPEAT_FLAG {
-                    repeat_count: u8;
+                if (flags & .REPEAT_FLAG) != 0 {
+                    repeat_count: u8 = ---;
                     ttf_try(read(*s, *repeat_count));
-                    ttf_try(repeat_count > 0); // otherwise, repeat flag doesn't make sense
-                    for 0..repeat_count-1 {
+                    if repeat_count > 0 then for 0..repeat_count-1 {
                         ttf_try(add_flags(flags, flags_scope));
                     }
                 }
             }
 
-            read_coords :: (s: *Serializer, coords: []s16, all_flags: []Glyph_Coord_Flags, is_byte: Glyph_Coord_Flags, is_repeat_or_positive: Glyph_Coord_Flags) -> bool {
-                for 0..coords.count-1 {
+            read_coords :: (s: *Serializer, points: []Glyph_Point, all_flags: []Glyph_Coord_Flags, is_byte: Glyph_Coord_Flags, is_repeat_or_positive: Glyph_Coord_Flags, $reading_x: bool) -> bool {
+
+                point_delta: s16;
+                prev_coord: float;
+
+                for 0..points.count-1 {
                     flags := all_flags[it];
 
                     if (flags & is_byte) != 0 {
-                        if !read(s, cast(*u8) *coords[it]) {
+                        point_delta = 0;
+                        if !read(s, cast(*u8) *point_delta) {
                             return false;
                         }
                         if (flags & is_repeat_or_positive) == 0 {
-                            coords[it] *= -1;
+                            point_delta *= -1;
                         }
                     } else if (flags & is_repeat_or_positive) != 0 {
-                        if it == 0 {
-                            engine_error("glyf flag array indicated a repeating glyph point position, but this is meaningless at index 0.");
-                            return false;
-                        }
-                        coords[it] = coords[it-1];
+                        point_delta = 0;
                     } else {
-                        if !read(s, *coords[it]) {
+                        if !read(s, *point_delta) {
                             return false;
                         }
                     }
+
+                    #if reading_x {
+                        points[it].x = prev_coord + xx point_delta;
+                        prev_coord = points[it].x;
+                    } else {
+                        points[it].y = prev_coord + xx point_delta;
+                        prev_coord = points[it].y;
+                    }
                 }
+
                 return true;
             }
 
-            x_coords := make_static_array(s16, point_count,, temp);
-            y_coords := make_static_array(s16, point_count,, temp);
-
-            ttf_try(read_coords(*s, x_coords, all_flags, .X_SHORT_VECTOR, .X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR));
-            ttf_try(read_coords(*s, y_coords, all_flags, .Y_SHORT_VECTOR, .Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR));
-
-            for 0..x_coords.count-1 {
-                engine_log("x delta: %, y delta: %", x_coords[it], y_coords[it]);
-            }
+            ttf_try(read_coords(*s, font.points, all_flags, .X_SHORT_VECTOR, .X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR, true));
+            ttf_try(read_coords(*s, font.points, all_flags, .Y_SHORT_VECTOR, .Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR, false));
 
             // this flag must be set on the first flags item if it is set.
             // what it does is a mystery to me currently.
@@ -953,6 +974,12 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
             }
             
+        } else if number_of_contours == 0 {
+            // according to ms docs, no more info is needed from glyf table
+            // data about how to operate on 'phantom points' may come from elsewhere,
+            // whatever that means.
+            // todo: ?
+            continue;
         } else { // composite glyph description
 
         }
@@ -1107,3 +1134,60 @@ to_string :: (version: Version, $bytes_per_field := 4) -> string {
     return copy_string(str);
 }
 
+validate_table_checksum :: (lf: *Loading_Font, table: Table_Directory_Entry) -> bool {
+    table_data := array_view(as_array(lf.file_data, u8), table.offset, table.length);
+
+    // table processing procedures will often record how big the table was, which
+    // might be smaller than the in-file size.
+    if lf.last_table_size > 0 {
+        if table_data.count < lf.last_table_size {
+            engine_error("internal bug: last_table_size larger than in-file table size");
+            return false;
+        }
+        table_data.count = lf.last_table_size;
+    }
+
+    calculate_table_checksum :: (caller := #scope_caller) -> u32 #expand {
+        checksum := calculate_ttf_checksum(caller.table_data);
+        if caller.table.tag == "head" {
+            // the header table's checksum includes a 'checksum_adjustment' field which
+            // makes the whole-file checksum always equal to a known constant. it needs
+            // to be subtracted to get the true header table checksum.
+            checksum -= caller.lf.header.checksum_adjustment;
+        }
+        return checksum;
+    }
+
+    checksum := calculate_table_checksum();
+    if checksum != table.checksum {
+        // opentype format is, as far as I can tell, terribly underspecified when it comes to
+        // what byte length should be used to calculate a table checksum. is it the length 
+        // in-file? the length without padding? OR, maybe you need to round the 
+        // size UP to a multiple of 4 and overflow the table data (I have witnessed this)!
+        // seriously? who... what? this degrades the value of the checksum since now we're checking 
+        // against multiple potential valid numbers. and it wastes time... and it just feels like 
+        // working in a messy common room.
+
+        remainder := table_data.count % 4;
+        if remainder == 0 {
+            engine_error("table '%' data length is already a multiple of 4 and the checksums do not match. calculated %, file %.", table.tag, checksum, table.checksum);
+            return false;
+        }
+
+        additional_bytes := 4 - remainder;
+        table_length_for_checksum := table_data.count + additional_bytes;
+        if table.offset + table_length_for_checksum > lf.file_data.count {
+            engine_error("table '%' data length is not a multiple of 4, but the checksums do not match and rounding the table data up to a multiple of 4 would overflow the file data. calculated %, file %.", table.tag, checksum, table.checksum);
+            return false;
+        }
+        
+        table_data.count = table_length_for_checksum;
+        checksum_2 := calculate_table_checksum();
+        if checksum_2 != table.checksum {
+            engine_error("for table '%' neither of two attempted checksum calculations matched the in-file checksum for the table. calculated %, calculated again %, file %.", table.tag, checksum, checksum_2, table.checksum);
+            return false;
+        }
+    }
+    
+    return true;
+}

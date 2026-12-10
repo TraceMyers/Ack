@@ -1,11 +1,20 @@
+// todo: rethink how data is stored. just storing it for drawing w/ lines rn
+
 Font :: struct {
     path: string;
     code_point_to_glyph: Table(u32, Glyph);
 }
 
+Glyph_Point :: struct {
+    x: float;
+    y: float;
+    on_curve: bool;
+}
 
 Glyph :: struct {
-
+    contours: []u16;
+    points: []Glyph_Point;
+    index: u32;
 }
 
 load_ttf_font :: (fonts_relative_path: string) -> *Font {
@@ -18,10 +27,10 @@ load_ttf_font :: (fonts_relative_path: string) -> *Font {
     if font_ptr.* == null {
         font_ptr.* = New(Font);
         if !load_truetype_font_impl(font_ptr.*, fonts_relative_path) {
-            free(font_ptr.*);
-            table_remove(*text.fonts, fonts_relative_path);
-            engine_error("failed to load font %", fonts_relative_path);
-            return null;
+            // free(font_ptr.*);
+            // table_remove(*text.fonts, fonts_relative_path);
+            // engine_error("failed to load font %", fonts_relative_path);
+            // return null;
         }
     }
 

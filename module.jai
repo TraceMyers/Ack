@@ -57,6 +57,9 @@
     }
 }
 
+
+test_thing: [..]Vector2;
+
 ACK_VERSION :: Version.{0,1,0};
 
 do_general_validation :: (level: Ack_Validation_Level) -> bool #expand {

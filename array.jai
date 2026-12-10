@@ -58,6 +58,19 @@ array_concatenate :: (arrays: ..[]$T) -> []T {
     return out_array;
 }
 
+array_reverse_byte_order :: (array: []$T) {
+    if size_of(T) <= 1 {
+        return;
+    }
+    array_data_reverse_byte_order(array.data, array.count);
+}
+
+array_data_reverse_byte_order :: inline (array_data: *$T, count: int) {
+    for 0..count-1 {
+        byte_swap_in_place(array_data + it);
+    }
+}
+
 make_local_static_array :: inline ($T: Type, $max: int, count := 0, $id := "") -> []T #expand {
     engine_check(count <= max);
     array_name :: #run tprint("`_local_static_array_storage_%", id);

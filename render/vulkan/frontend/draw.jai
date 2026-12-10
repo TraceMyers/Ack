@@ -41,7 +41,7 @@ in_front_layer :: inline (draw_in_front: bool) -> Draw_Layer {
 }
 
 // -----------------------------------------------------------------------------------
-// ----------------------------------------------------------------------------- quads
+// -------------------------------------------------------------------------------- 2D
 
 draw_quad_2d :: (upper_left: Vector2, lower_right: Vector2, color: Color4f, rounding_factor := 0.0, size_dependent_rounding := true) {
     using engine.renderer;
@@ -77,8 +77,48 @@ draw_quad_2d :: (upper_left: Vector2, lower_right: Vector2, texture: Texture, ti
     array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, {1,1}, tint, rounding, slot, 0, 0});
 }
 
+draw_quad_2d :: (a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color4f) {
+    using engine.renderer;
+
+    set_quad_draw_mode(.COLOR);
+
+    inv_viewport := Vector2.{1,1} / get_window_viewport();
+
+    ndc_ul := ndc(a, inv_viewport);
+    ndc_ur := ndc(b, inv_viewport);
+    ndc_lr := ndc(c, inv_viewport);
+    ndc_ll := ndc(d, inv_viewport);
+
+    // fake uv's because it doesn't matter for non-rounded color quads.
+    // fake size to satisfy (no) rounding logic in fragment shader. rounding logic also affects 
+    // opacity (edge transitions), so this keeps the opacity as desired.
+    uv   := Vector2.{1.0, 1.0};
+    size := Vector2.{2.0, 2.0};
+
+    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv, size, {}, color, 0, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv, size, {}, color, 0, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_ll, uv, size, {}, color, 0, 0, 0, 0});
+
+    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv, size, {}, color, 0, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_ur, uv, size, {}, color, 0, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv, size, {}, color, 0, 0, 0, 0});
+}
+
+draw_line_2d :: (begin: Vector2, end: Vector2, color: Color4f, width := 1.0) {
+    using engine.renderer;
+
+    diff  := normalize(end - begin);
+    ortho := Vector2.{-diff.y, diff.x};
+    a     := begin + ortho * (width * 0.5);
+    d     := begin - ortho * (width * 0.5);
+    b     := end   + ortho * (width * 0.5);
+    c     := end   - ortho * (width * 0.5);
+
+    draw_quad_2d(a, b, c, d, color);
+}
+
 // -----------------------------------------------------------------------------------
-// ----------------------------------------------------------------------------- lines
+// -------------------------------------------------------------------------------- 3D
 
 // lines whose color has alpha < 255 are blended
 draw_line :: (begin: Vector3, end: Vector3, color: Color4b, width := 1.0, draw_in_front := false, time := 0.0) {
@@ -343,37 +383,41 @@ reset_frame_draws :: () {
     }
 }
 
-draw_quad_2d_body :: (upper_left: Vector2, lower_right: Vector2, rounding_factor: float, size_dependent_rounding: bool) #expand {
+// get normalized device coordinates
+ndc :: inline (window_pos: Vector2, inv_viewport: Vector2) -> ndc_pos: Vector2 {
+    norm_pos := window_pos * inv_viewport;
+    return norm_pos * 2 - 1;
+}
+
+draw_quad_2d_body :: (upper_left: Vector2, lower_right: Vector2, rounding_factor: float, size_dependent_rounding: bool, caller := #scope_caller) #expand {
     REFERENCE_CORNER_RADIUS :: 48.0; // todo: resolution dependent?
     REFERENCE_MIN_DIMENSION :: 1000.0;
 
-    `uv_ul := Vector2.{};
-    `uv_lr := lower_right - upper_left;
-    `uv_ur := Vector2.{`uv_lr.x, `uv_ul.y};
-    `uv_ll := Vector2.{`uv_ul.x, `uv_lr.y};
-    `min_dim := min(`uv_lr.x, `uv_lr.y);
+    uv_ul := Vector2.{};
+    uv_lr := lower_right - upper_left;
+    uv_ur := Vector2.{uv_lr.x, uv_ul.y};
+    uv_ll := Vector2.{uv_ul.x, uv_lr.y};
+    min_dim := min(uv_lr.x, uv_lr.y);
 
-    `rounding: float = ---;
+    rounding: float = ---;
 
     if size_dependent_rounding {
-        size_factor := `min_dim * (1.0 / REFERENCE_MIN_DIMENSION);
+        size_factor := min_dim * (1.0 / REFERENCE_MIN_DIMENSION);
         // haven't investigated why, but having rounding decrease by half the relative size delta
         // looks best to my eyes. 
-        `rounding = 0.5 * (1 + size_factor) * rounding_factor * REFERENCE_CORNER_RADIUS;
+        rounding = 0.5 * (1 + size_factor) * rounding_factor * REFERENCE_CORNER_RADIUS;
     } else {
-        `rounding = rounding_factor * REFERENCE_CORNER_RADIUS;
+        rounding = rounding_factor * REFERENCE_CORNER_RADIUS;
     }
 
-    `ndc_ul := ndc(upper_left);
-    `ndc_lr := ndc(lower_right);
-    `ndc_ur := Vector2.{`ndc_lr.x, `ndc_ul.y};
-    `ndc_ll := Vector2.{`ndc_ul.x, `ndc_lr.y};
-}
+    inv_viewport := Vector2.{1,1} / get_window_viewport();
 
-// get normalized device coordinates
-ndc :: inline (window_pos: Vector2) -> ndc_pos: Vector2 {
-    norm_pos := window_pos / get_window_viewport();
-    return norm_pos * 2 - 1;
+    ndc_ul := ndc(upper_left, inv_viewport);
+    ndc_lr := ndc(lower_right, inv_viewport);
+    ndc_ur := Vector2.{ndc_lr.x, ndc_ul.y};
+    ndc_ll := Vector2.{ndc_ul.x, ndc_lr.y};
+
+    #scope_bind(caller)(uv_ul, uv_lr, uv_ur, uv_ll, min_dim, rounding, ndc_ul, ndc_lr, ndc_ur, ndc_ll);
 }
 
 set_quad_draw_mode :: inline (mode: Quad_Draw_Mode) {
