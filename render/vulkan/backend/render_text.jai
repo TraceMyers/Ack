@@ -817,24 +817,6 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
     return true;
 }
 
-// It means: contour k covers the point indices from 
-//   end_points[k-1] + 1 through end_points[k], inclusive.
-                                                                                                        
-//   end_points stores the index of the last point of each contour, so each contour starts right after the 
-//   previous one ended, and the first starts at 0.
-  
-//   For example, with end_points = [3, 8, 11]:                                                            
-                                                                                                        
-//   ┌─────────┬─────────┐                                                                                 
-//   │ Contour │ Points  │
-//   ├─────────┼─────────┤                                                                                 
-//   │ 0       │ 0 to 3  │
-//   ├─────────┼─────────┤                                                                                 
-//   │ 1       │ 4 to 8  │                                                                                 
-//   ├─────────┼─────────┤
-//   │ 2       │ 9 to 11 │
-//   └─────────┴─────────┘                    
-
 read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
     engine_check(lf.profile.num_glyphs > 0);
     lf.last_table_size = 0;
