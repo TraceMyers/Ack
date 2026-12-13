@@ -188,7 +188,7 @@ usage_alignment :: inline (usage_flags: VkBufferUsageFlags) -> int {
 
 find_index_of_memory_type :: (can_use_type_bits: u32, must_have_props: VkMemoryPropertyFlags, memory_properties: *VkPhysicalDeviceMemoryProperties) -> u32 {
     using engine.renderer;
-    for 0..memory_properties.memoryTypeCount-1 {
+    if memory_properties.memoryTypeCount > 0 then for 0..memory_properties.memoryTypeCount-1 {
         type_props := memory_properties.memoryTypes[it].propertyFlags;
         type_has_props := (type_props & must_have_props) == must_have_props;
         type_can_be_used := (cast(u32) (1 << it) & can_use_type_bits) != 0;

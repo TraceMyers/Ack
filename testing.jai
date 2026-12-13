@@ -217,7 +217,7 @@ could_be_procedure_name :: (str: string) -> bool {
     if !is_alpha(str[0]) && str[0] != #char "_" {
         return false;
     }
-    if str.count > 1 then for 0..str.count-1 {
+    for 0..str.count-1 {
         if !is_alnum(str[it]) && str[it] != #char "_" {
             return false;
         }

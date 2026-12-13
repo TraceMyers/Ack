@@ -1451,7 +1451,7 @@ on_exit_main_load_proc :: (parser: *JSON_Parser, parse_success: bool, shrink_all
 
                     // getting cached line indices, oldest to newest
                     fcl_indices[0] = increment_wrap(fcl_i, 0, file_context_lines.count-1);
-                    if fcl_indices.count > 1 then for 1..fcl_indices.count-1 {
+                    for 1..fcl_indices.count-1 {
                         fcl_indices[it] = increment_wrap(fcl_indices[it-1], 0, file_context_lines.count-1);
                     }
 

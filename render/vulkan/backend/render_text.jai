@@ -29,6 +29,8 @@ init_render_text :: () -> bool {
 load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, whole_file_checksum_error_response := Error_Response.IGNORE, table_checksum_error_response := Error_Response.FAIL) -> bool {
     auto_release_temp();
 
+    font.path = copy_string(fonts_relative_path);
+
     engine_log("loading font %", fonts_relative_path, flags=.VERBOSE_ONLY);
 
     path, success := build_path_string(engine.project_info.fonts_path, fonts_relative_path);
@@ -42,8 +44,6 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, whole_file
         engine_error("failed to read file %", path);
         return false;
     }
-
-    font.path = copy_string(fonts_relative_path);
 
     s: Serializer;
     initialize(*s, .READ, font_data, reverse_primitive_byte_order=true);
@@ -123,29 +123,29 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, whole_file
         {tag="hhea", proc=read_ttf_table_hhea, required=true},
         // horizontal metrics
         {tag="hmtx", proc=read_ttf_table_hmtx, required=true},
-        // character to glyph mapping
+        // offsets and sizes of glyph rendering datas
         {tag="loca", proc=read_ttf_table_loca, required=(font_type==.TRUETYPE)},
-        // glyph data
+        // character to glyph mapping
         {tag="cmap", proc=read_ttf_table_cmap, required=true},
-        // index to location
+        // glyph rendering datas (contours, points)
         {tag="glyf", proc=read_ttf_table_glyf, required=(font_type==.TRUETYPE)},
-        // naming table
+        // glyph names I think
         {tag="name", proc=read_ttf_table_name, required=true},
         // OS/2 and Windows specific metrics
         {tag="OS/2", proc=read_ttf_table_OS_2, required=true},
         // PostScript information
         {tag="post", proc=read_ttf_table_post, required=true},
-        // kerning
-        {tag="kern", proc=read_ttf_table_kern, required=false},
-        // also kerning?
+        // new kerning
         {tag="GPOS", proc=read_ttf_table_GPOS, required=false},
+        // old kerning
+        {tag="kern", proc=read_ttf_table_kern, required=false},
     ];
 
     tag: [4]u8;
     tag_str := as_string(tag);
     dummy_entry: Table_Directory_Entry;
 
-    for 0..num_tables-1 {
+    if num_tables > 0 then for 0..num_tables-1 {
         ttf_try(read(null, *s, .TAG,   *tag));
         ttf_try(read(null, *s, .ULONG, *dummy_entry.checksum));
         ttf_try(read(null, *s, .ULONG, *dummy_entry.offset));
@@ -202,9 +202,12 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, whole_file
     }
 
     for table, ti : loading_font.table_directory {
+        if table.tag == "kern" && loading_font.font.kerning.count > 0 {
+            continue;
+        }
         if !table.exists_in_file {
             if table.required {
-                engine_error("failed to find required table % in ttf font", table.tag);
+                engine_error("failed to find required table '%'", table.tag);
                 return false;
             }
             continue; 
@@ -213,7 +216,7 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, whole_file
         table_data := array_view(as_array(font_data, u8), table.offset, table.length);
 
         if !table.proc(table_data, *loading_font) {
-            engine_error("failed to load table '%' in truetype font", table.tag);
+            engine_error("failed to load table '%'", table.tag);
             return false;
         }
 
@@ -250,7 +253,7 @@ Loading_Font :: struct {
     header: Font_Header;
     profile: Font_Maximum_Profile;
     horizontal_header: Font_Horizontal_Header;
-    horizontal_metrics: Font_Horizontal_Metrics;
+    horizontal_metrics: []Horizontal_Metric;
     glyph_offsets: []u32;
     last_table_size: int;
 }
@@ -261,10 +264,13 @@ Table_Directory_Entry :: struct {
     offset:   u32;
     length:   u32;
 
+    // the procedure for processing this table. first param is the raw bytes of the table.
     proc: ([]u8, *Loading_Font) -> bool;
 
-    required: bool;
-    exists_in_file: bool;
+    // table is required by the format to exist in file
+    required: bool; 
+    // table exists in the file, according to the table directory
+    exists_in_file: bool; 
 }
 
 Font_Type :: enum {
@@ -377,27 +383,28 @@ Font_Horizontal_Header :: struct {
     num_hmetrics: u16;
 }
 
-Font_Horizontal_Metrics :: struct {
-    metrics: []Horizontal_Metric;
-}
-
 Horizontal_Metric :: struct {
     advance_width: float32;
     left_side_bearing: float32;
 }
 
-Glyph_Header :: struct {
-    num_contours: s16;
-    x_min: s16;
-    y_min: s16;
-    x_max: s16;
-    y_max: s16;
+Font_Name_Record :: struct {
+    platform_id: u16;
+    encoding_id: u16;
+    language_id: u16;
+    name_id: u16;
+    length: u16;
+    string_offset: u16;
 }
 
-Simple_Glyph :: struct {
-    end_points_of_contours: []u16;
-    instruction_length: u16;
-    instructions: []u8;
+Font_Name_Table :: union type : int {
+    0 ,, table_v1: struct {
+        version: u16;
+        count: u16;
+        storage_offset: u16;
+        name_records: []Font_Name_Record;
+    };
+    1 ,, table_v2: struct {};
 }
 
 read_ttf_table_head :: (table_data: []u8, lf: *Loading_Font) -> bool {
@@ -428,14 +435,14 @@ read_ttf_table_head :: (table_data: []u8, lf: *Loading_Font) -> bool {
     // valid range
     ttf_try(units_per_em >= 16 && units_per_em <= 16384); 
     // all unused flags must be 0
-    ttf_try((flags & 0xffe0) == 0); 
+    ttf_try((flags & 0x87e0) == 0); 
     // all header tables have same magic number
     ttf_try(magic_number == MAGIC_NUMBER);
     // only two valid values for this field
     ttf_try(index_to_loc_format >= 0 && index_to_loc_format <= 1);
     // this field was deprecated and newer files set this to 2, means nothing.
     if font_direction_hint != .LEFT_TO_RIGHT_WITH_NEUTRALS {
-        engine_warning("font has direction hint % in header. this field was deprecated in the opentype specification, so it will be ignored.", flags=.VERBOSE_ONLY);
+        engine_warning("font has direction hint in 'head' table. this field was deprecated in the opentype specification, so it will be ignored.", flags=.VERBOSE_ONLY);
     }
 
     return true;
@@ -518,8 +525,6 @@ read_ttf_table_hhea :: (table_data: []u8, lf: *Loading_Font) -> bool {
 }
 
 read_ttf_table_hmtx :: (table_data: []u8, lf: *Loading_Font) -> bool {
-    using lf.horizontal_metrics;
-
     s: Serializer;
     initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
     defer lf.last_table_size = s.head;
@@ -527,12 +532,12 @@ read_ttf_table_hmtx :: (table_data: []u8, lf: *Loading_Font) -> bool {
     // at most one horizontal meteric per glyph.
     // if num_hmetrics < num_glyphs, the final hmetric repeats for all remaining glyphs.
     // there is always exactly one left side bearing per glyph.
-    metrics = make_static_array(Horizontal_Metric, lf.profile.num_glyphs);
-    for *metric : metrics {
+    lf.horizontal_metrics = make_static_array(Horizontal_Metric, lf.profile.num_glyphs,, temp);
+    for *metric : lf.horizontal_metrics {
         if it_index < lf.horizontal_header.num_hmetrics {
             ttf_try(read(lf, *s, .UFWORD, *metric.advance_width));
         } else {
-            metric.advance_width = metrics[lf.horizontal_header.num_hmetrics-1].advance_width;
+            metric.advance_width = lf.horizontal_metrics[lf.horizontal_header.num_hmetrics-1].advance_width;
         }
         ttf_try(read(lf, *s, .FWORD,  *metric.left_side_bearing));
     }
@@ -547,7 +552,7 @@ read_ttf_table_loca :: (table_data: []u8, lf: *Loading_Font) -> bool {
     
     // inclusive range on purpose. last loca value is the end of the last glyph
 
-    lf.glyph_offsets = make_static_array(u32, lf.profile.num_glyphs+1);
+    lf.glyph_offsets = make_static_array(u32, lf.profile.num_glyphs+1,, temp);
 
     glyf_table := find_table(lf, "glyf");
     ttf_try(glyf_table != null);
@@ -574,7 +579,6 @@ read_ttf_table_loca :: (table_data: []u8, lf: *Loading_Font) -> bool {
 read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
     s: Serializer;
     initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
-    // lf.last_table_size = floor_to_power_of_two_multiple(table_data.count, 4);
     lf.last_table_size = table_data.count;
 
     table_version_number, table_count: u16;
@@ -585,11 +589,6 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
         return false;
     }
     ttf_try(read(lf, *s, .USHORT, *table_count));
-
-    if table_count == 0 {
-        engine_error("cmap table count = 0. no mappings.", flags=.VERBOSE_ONLY);
-        return false;
-    }
 
     CMAP_Coverage :: enum u32 {
         FULL_UNICODE;
@@ -605,6 +604,11 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
         offset_to_subtable:   u32;
         expected_format:      s32;
         coverage:             CMAP_Coverage;
+    }
+
+    if table_count == 0 {
+        engine_error("cmap table count = 0. no mappings.", flags=.VERBOSE_ONLY);
+        return false;
     }
 
     unicode_subtables := make_dynamic_array(Subtable_Directory_Entry, table_count,, temp);
@@ -692,6 +696,12 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
         s.memory.count = length;
     }
 
+    add_glyph :: (code_point: u32, index: u16, caller := #scope_caller) #expand {
+        table_set(*caller.lf.font.code_point_to_glyph, code_point, {
+            index=index, advance=caller.lf.horizontal_metrics[index].advance_width
+        });
+    }
+
     if format == {
     case 0;
         ttf_try(read(*s, *length));
@@ -702,7 +712,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
         ttf_try(read_bytes(*s, glyph_id_array.data, 256));
         for glyph_id : glyph_id_array {
             ttf_try(glyph_id < lf.profile.num_glyphs);
-            table_set(*lf.font.code_point_to_glyph, cast(u32) it_index, {index=glyph_id});
+            add_glyph(cast(u32) it_index, glyph_id);
         }
     case 4;
         ttf_try(read(*s, *length));
@@ -774,8 +784,8 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
                     ttf_try(glyph_id < lf.profile.num_glyphs);
                 }
 
-                // ttf_try(glyph_id < lf.profile.num_glyphs);
-                table_set(*lf.font.code_point_to_glyph, cast(u32) code_point, {index=glyph_id});
+                ttf_try(glyph_id < lf.profile.num_glyphs);
+                add_glyph(cast(u32) code_point, glyph_id);
             }
         }
     case 12;
@@ -787,6 +797,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
         try_set_subtable_length(*s, length);
         ttf_try(read(lf, *s, .ULONG,  *language));
         ttf_try(read(lf, *s, .ULONG,  *num_groups));
+
         ttf_try(num_groups > 0);
         
         prev_start_code, prev_end_code: u32 = ---;
@@ -804,7 +815,7 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
             for code_point : start_code..end_code {
                 glyph_id := cast(s64) start_glyph_id + (cast(s64) code_point - start_code);
                 ttf_try(glyph_id >= 0 && glyph_id < lf.profile.num_glyphs);
-                table_set(*lf.code_point_to_glyph, code_point, {index=xx glyph_id});
+                add_glyph(code_point, xx glyph_id);
             }
 
             prev_start_code, prev_end_code = start_code, end_code;
@@ -814,12 +825,15 @@ read_ttf_table_cmap :: (table_data: []u8, lf: *Loading_Font) -> bool {
         return false;
     }
     
+    // missing glyph = backup glyph. override if already exists.
+    add_glyph(0, 0);
+
     return true;
 }
 
 read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
     engine_check(lf.profile.num_glyphs > 0);
-    lf.last_table_size = 0;
+    lf.last_table_size = table_data.count;
 
     // declared outside of the for loop scope because otherwise the compiler messes up
     // the backing data size and makes it 64 bit.
@@ -834,8 +848,8 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
         RESERVED;
     }
 
-    for *font, code_point: lf.font.code_point_to_glyph {
-        glyph_index := font.index;
+    for *glyph, code_point: lf.font.code_point_to_glyph {
+        glyph_index := glyph.index;
         ttf_try(glyph_index >= 0 && glyph_index < lf.profile.num_glyphs);
 
         glyph_data_size := lf.glyph_offsets[glyph_index+1] - lf.glyph_offsets[glyph_index];
@@ -843,24 +857,29 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
             engine_warning("font %, found size 0 glyph at index %, code point %", lf.path, glyph_index, code_point, flags=.VERBOSE_ONLY);
             continue;
         }
-        glyph := array_view(table_data, lf.glyph_offsets[glyph_index], glyph_data_size);
+        glyph_data := array_view(table_data, lf.glyph_offsets[glyph_index], glyph_data_size);
 
         s: Serializer;
-        initialize(*s, .READ, as_string(glyph), reverse_primitive_byte_order=true);
-        defer lf.last_table_size = max(lf.last_table_size, glyph.data - table_data.data + s.head);
+        initialize(*s, .READ, as_string(glyph_data), reverse_primitive_byte_order=true);
 
-        // todo: put data somewheres
-        number_of_contours, x_min, y_min, x_max, y_max: s16 = ---;
+        number_of_contours: s16 = ---;
         ttf_try(read(*s, *number_of_contours));
-        ttf_try(read(*s, *x_min)); // lower left
-        ttf_try(read(*s, *y_min));
-        ttf_try(read(*s, *x_max)); // upper right
-        ttf_try(read(*s, *y_max));
+        ttf_try(read(lf, *s, .FWORD, *glyph.x_min)); // lower left
+        ttf_try(read(lf, *s, .FWORD, *glyph.y_min));
+        ttf_try(read(lf, *s, .FWORD, *glyph.x_max)); // upper right
+        ttf_try(read(lf, *s, .FWORD, *glyph.y_max));
 
         if number_of_contours > 0 { // simple glyph description
-            // probably not temp...
-            font.contours = make_static_array(u16, number_of_contours); 
-            ttf_try(read_array_data(*s, *font.contours, font.contours.count));
+            glyph.contours_begin = xx lf.font.contours.count;
+            glyph.contours_count = xx number_of_contours;
+
+            contours_end := cast(s64) glyph.contours_begin + number_of_contours;
+            if contours_end > lf.font.contours.allocated {
+                array_reserve(*lf.font.contours, max(contours_end, lf.font.contours.allocated * 2));
+            }
+            array_resize(*lf.font.contours, contours_end);
+            glyph_contours := array_view(lf.font.contours, glyph.contours_begin, number_of_contours);
+            ttf_try(read_array_data(*s, *glyph_contours, glyph_contours.count));
 
             instruction_length: u16 = ---;
             ttf_try(read(*s, *instruction_length));
@@ -876,11 +895,18 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
             // this is the worst format I have ever experienced
             
-            point_count := font.contours[font.contours.count-1] + 1;
+            point_count := glyph_contours[glyph_contours.count-1] + 1;
             ttf_try(point_count > 0);
 
-            font.points = make_static_array(Glyph_Point, point_count);
-            font_points := font.points;
+            glyph.points_begin = xx lf.font.points.count;
+            glyph.points_count = point_count;
+
+            points_end := cast(s64) glyph.points_begin + point_count;
+            if points_end > lf.font.points.allocated {
+                array_reserve(*lf.font.points, max(points_end, lf.font.points.allocated * 2));
+            }
+            array_resize(*lf.font.points, points_end);
+            glyph_points := array_view(lf.font.points, glyph.points_begin, point_count);
 
             all_flags := make_static_array(Glyph_Coord_Flags, point_count,, temp);
             point_index: int;
@@ -892,7 +918,7 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
                     return false;
                 }
                 caller.all_flags[caller.point_index] = flags;
-                caller.font_points[caller.point_index].on_curve = (flags & .ON_CURVE_POINT) != 0;
+                caller.glyph_points[caller.point_index].on_curve = (flags & .ON_CURVE_POINT) != 0;
                 caller.point_index += 1;
                 return true;
             }
@@ -911,7 +937,7 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
                 }
             }
 
-            read_coords :: (s: *Serializer, points: []Glyph_Point, all_flags: []Glyph_Coord_Flags, is_byte: Glyph_Coord_Flags, is_repeat_or_positive: Glyph_Coord_Flags, $reading_x: bool) -> bool {
+            read_coords :: (s: *Serializer, points: []Glyph_Point, all_flags: []Glyph_Coord_Flags, is_byte: Glyph_Coord_Flags, is_repeat_or_positive: Glyph_Coord_Flags, units_per_em: u16, $reading_x: bool) -> bool {
 
                 point_delta: s16;
                 prev_coord: float;
@@ -935,11 +961,13 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
                         }
                     }
 
+                    // note that the divisions here do add error but I don't think it's
+                    // enough to matter. if needed, fix = loop after and divide by units_per_em.
                     #if reading_x {
-                        points[it].x = prev_coord + xx point_delta;
+                        points[it].x = prev_coord + xx point_delta / cast(float) units_per_em;
                         prev_coord = points[it].x;
                     } else {
-                        points[it].y = prev_coord + xx point_delta;
+                        points[it].y = prev_coord + xx point_delta / cast(float) units_per_em;
                         prev_coord = points[it].y;
                     }
                 }
@@ -947,8 +975,8 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
                 return true;
             }
 
-            ttf_try(read_coords(*s, font.points, all_flags, .X_SHORT_VECTOR, .X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR, true));
-            ttf_try(read_coords(*s, font.points, all_flags, .Y_SHORT_VECTOR, .Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR, false));
+            ttf_try(read_coords(*s, glyph_points, all_flags, .X_SHORT_VECTOR, .X_IS_SAME_OR_POSITIVE_X_SHORT_VECTOR, lf.header.units_per_em, true));
+            ttf_try(read_coords(*s, glyph_points, all_flags, .Y_SHORT_VECTOR, .Y_IS_SAME_OR_POSITIVE_Y_SHORT_VECTOR, lf.header.units_per_em, false));
 
             // this flag must be set on the first flags item if it is set.
             // what it does is a mystery to me currently.
@@ -969,29 +997,390 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
     return true;
 }
 
+// leaving this one out for now. forever?
 read_ttf_table_name :: (table_data: []u8, lf: *Loading_Font) -> bool {
-    lf.last_table_size = 0;
-    return false;
+    // s: Serializer;
+    // initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    // defer lf.last_table_size = s.head;
+    lf.last_table_size = table_data.count;
+    return true;
 }
 
+// this one too
 read_ttf_table_post :: (table_data: []u8, lf: *Loading_Font) -> bool {
-    lf.last_table_size = 0;
-    return false;
+    // s: Serializer;
+    // initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    // defer lf.last_table_size = s.head;
+    lf.last_table_size = table_data.count;
+    return true;
 }
 
+// once again
 read_ttf_table_OS_2 :: (table_data: []u8, lf: *Loading_Font) -> bool {
-    lf.last_table_size = 0;
-    return false;
+    // s: Serializer;
+    // initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    // defer lf.last_table_size = s.head;
+    lf.last_table_size = table_data.count;
+    return true;
 }
 
+// if the font contains 'CFF outlines', it isn't supported by the kern table. need
+// GPOS for kerning info.
+// note: kern table loading is untested. probably does not work.
 read_ttf_table_kern :: (table_data: []u8, lf: *Loading_Font) -> bool {
-    lf.last_table_size = 0;
-    return false;
+    s: Serializer;
+    initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    defer lf.last_table_size = s.head;
+
+    version, table_count: u16 = ---;
+    ttf_try(read(*s, *version));
+    ttf_try(read(*s, *table_count));
+
+    ttf_try(version == 0);
+    ttf_try(table_count > 0);
+
+    for 0..table_count-1 {
+        subtable_version, length, coverage: u16 = ---;
+        ttf_try(read(*s, *subtable_version));
+        ttf_try(read(*s, *length));
+        ttf_try(read(*s, *coverage));
+
+        // only valid/supported version
+        ttf_try(subtable_version == 0);
+
+        is_horizontal_data := (coverage & 0x1) != 0;
+        has_minimums := (coverage & 0x2) != 0;
+        kerning_is_perpendicular_to_text_flow := (coverage & 0x4) != 0;
+        override_value := (coverage & 0x8) != 0;
+        // reserved bits
+        ttf_try((coverage & 0xf0) == 0);
+        format := (coverage & 0xff00) >> 8;
+
+        if format == 0 {
+            // format 0 is only kern subtable format supported by windows, according to ms docs.
+            pair_count, search_range, entry_selector, range_shift: u16 = ---;
+            ttf_try(read(*s, *pair_count));
+            ttf_try(read(*s, *search_range));
+            ttf_try(read(*s, *entry_selector));
+            ttf_try(read(*s, *range_shift));
+
+            if pair_count > 0 then for 0..pair_count-1 {
+                left, right: u16 = ---;
+                kerning: float = ---;
+
+                ttf_try(read(*s, *left));
+                ttf_try(read(*s, *right));
+                ttf_try(read(lf, *s, .FWORD, *kerning));
+
+                table_add(*lf.font.kerning, make_kerning_key(left, right), kerning);
+            }
+        // } else if format == 2 {
+            // row_width, left_class_offset, right_class_offset, kerning_array_offset: u16 = ---;
+            // ttf_try(read(*s, *row_width));
+            // ttf_try(read(*s, *left_class_offset));
+            // ttf_try(read(*s, *right_class_offset));
+            // ttf_try(read(*s, *kerning_array_offset));
+        //     return false;
+        } else {
+            engine_error("unsupported 'kern' subtable format %", format);
+            return false;
+        }
+    }
+
+    return true;
 }
 
 read_ttf_table_GPOS :: (table_data: []u8, lf: *Loading_Font) -> bool {
-    lf.last_table_size = 0;
-    return false;
+    s: Serializer;
+    initialize(*s, .READ, as_string(table_data), reverse_primitive_byte_order=true);
+    lf.last_table_size = table_data.count;
+
+    major_version, minor_version, script_list_offset, feature_list_offset, lookup_list_offset: u16 = ---;
+    ttf_try(read(*s, *major_version));
+    ttf_try(read(*s, *minor_version));
+    ttf_try(read(*s, *script_list_offset));
+    ttf_try(read(*s, *feature_list_offset));
+    ttf_try(read(*s, *lookup_list_offset));
+
+    if major_version != 1 || minor_version > 1 {
+        engine_error("unsupported 'GPOS' table version %.%", major_version, minor_version);
+        return false;
+    }
+
+    // null offsets mean there is nothing in the table.
+    if feature_list_offset == 0 || lookup_list_offset == 0 {
+        return true;
+    }
+
+    s.head = lookup_list_offset;
+    lookup_count: u16 = ---;
+    ttf_try(read(*s, *lookup_count));
+    lookup_offsets := make_static_array(u16, lookup_count,, temp);
+    ttf_try(read_array_data(*s, *lookup_offsets, lookup_offsets.count));
+
+    // find the lookups used by 'kern' features. there is one feature per script/language, and
+    // they usually share lookups. all of them are used, so the script list isn't needed.
+    is_kern_lookup := make_static_array(bool, lookup_count,, temp);
+
+    s.head = feature_list_offset;
+    feature_count: u16 = ---;
+    ttf_try(read(*s, *feature_count));
+
+    if feature_count > 0 then for 0..feature_count-1 {
+        tag: [4]u8 = ---;
+        feature_offset: u16 = ---;
+        ttf_try(read(lf, *s, .TAG, *tag));
+        ttf_try(read(*s, *feature_offset));
+
+        if as_string(tag) != "kern" {
+            continue;
+        }
+
+        scope_set_var(*s.head, cast(s64) feature_list_offset + feature_offset);
+
+        params_offset, lookup_index_count: u16 = ---;
+        ttf_try(read(*s, *params_offset));
+        ttf_try(read(*s, *lookup_index_count));
+
+        if lookup_index_count > 0 then for 0..lookup_index_count-1 {
+            lookup_index: u16 = ---;
+            ttf_try(read(*s, *lookup_index));
+            ttf_try(lookup_index < lookup_count);
+            is_kern_lookup[lookup_index] = true;
+        }
+    }
+
+    // there is no GSUB support, so only glyphs with a code point can be drawn. skip the rest.
+    has_code_point := make_static_array(bool, lf.profile.num_glyphs,, temp);
+    for glyph : lf.font.code_point_to_glyph {
+        has_code_point[glyph.index] = true;
+    }
+
+    for is_kern, lookup_index : is_kern_lookup {
+        if !is_kern {
+            continue;
+        }
+
+        lookup_begin := cast(s64) lookup_list_offset + lookup_offsets[lookup_index];
+        s.head = lookup_begin;
+
+        lookup_type, lookup_flag, subtable_count: u16 = ---;
+        ttf_try(read(*s, *lookup_type));
+        ttf_try(read(*s, *lookup_flag));
+        ttf_try(read(*s, *subtable_count));
+        subtable_offsets := make_static_array(u16, subtable_count,, temp);
+        ttf_try(read_array_data(*s, *subtable_offsets, subtable_offsets.count));
+
+        // once a class subtable covers a left glyph, later subtables in the lookup don't apply to it.
+        left_is_done := make_static_array(bool, lf.profile.num_glyphs,, temp);
+
+        for subtable_offset : subtable_offsets {
+            subtable_begin := lookup_begin + subtable_offset;
+            s.head = subtable_begin;
+            type := lookup_type;
+
+            // type 9 is a wrapper that points to a subtable of another type.
+            if type == 9 {
+                extension_format: u16 = ---;
+                extension_offset: u32 = ---;
+                ttf_try(read(*s, *extension_format));
+                ttf_try(read(*s, *type));
+                ttf_try(read(*s, *extension_offset));
+                subtable_begin += extension_offset;
+                s.head = subtable_begin;
+            }
+
+            // type 2 is pair adjustment. contextual kerning (type 8) is unsupported.
+            if type != 2 {
+                continue;
+            }
+
+            format, coverage_offset, value_format_1, value_format_2: u16 = ---;
+            ttf_try(read(*s, *format));
+            ttf_try(read(*s, *coverage_offset));
+            ttf_try(read(*s, *value_format_1));
+            ttf_try(read(*s, *value_format_2));
+            after_value_formats := s.head;
+
+            // each pair has a value record for the left glyph, then one for the right glyph.
+            // each set bit in a value format is a 16 bit field in its record. the only field 
+            // used is the left glyph's x advance (0x4), which comes after x (0x1) and y (0x2) placement.
+            values_size: s64;
+            for 0..7 {
+                if value_format_1 & (cast(u16) 1 << it) then values_size += 2;
+                if value_format_2 & (cast(u16) 1 << it) then values_size += 2;
+            }
+            has_x_advance := (value_format_1 & 0x4) != 0;
+            x_advance_offset: s64;
+            if value_format_1 & 0x1 then x_advance_offset += 2;
+            if value_format_1 & 0x2 then x_advance_offset += 2;
+
+            // coverage: the left glyphs that this subtable applies to, in order.
+            left_glyphs: [..]u16;
+            left_glyphs.allocator = temp;
+
+            s.head = subtable_begin + coverage_offset;
+            coverage_format, coverage_count: u16 = ---;
+            ttf_try(read(*s, *coverage_format));
+            ttf_try(read(*s, *coverage_count));
+            ttf_try(coverage_format == 1 || coverage_format == 2);
+
+            if coverage_count > 0 then for 0..coverage_count-1 {
+                first, last, first_coverage_index: u16 = ---;
+                ttf_try(read(*s, *first));
+                if coverage_format == 1 { // list of glyphs
+                    last = first;
+                } else { // list of glyph ranges
+                    ttf_try(read(*s, *last));
+                    ttf_try(read(*s, *first_coverage_index));
+                }
+                ttf_try(first <= last && last < lf.profile.num_glyphs);
+                for glyph : first..last {
+                    array_add(*left_glyphs, glyph);
+                }
+            }
+
+            s.head = after_value_formats;
+
+            if format == 1 { // list of right glyphs and values for each left glyph
+                pair_set_count: u16 = ---;
+                ttf_try(read(*s, *pair_set_count));
+                ttf_try(pair_set_count <= left_glyphs.count);
+                pair_set_offsets := make_static_array(u16, pair_set_count,, temp);
+                ttf_try(read_array_data(*s, *pair_set_offsets, pair_set_offsets.count));
+
+                for pair_set_offset, pair_set_index : pair_set_offsets {
+                    left := left_glyphs[pair_set_index];
+                    if !has_code_point[left] || left_is_done[left] {
+                        continue;
+                    }
+
+                    s.head = subtable_begin + pair_set_offset;
+                    pair_count: u16 = ---;
+                    ttf_try(read(*s, *pair_count));
+
+                    if pair_count > 0 then for 0..pair_count-1 {
+                        right: u16 = ---;
+                        kerning: float;
+                        ttf_try(read(*s, *right));
+                        ttf_try(right < lf.profile.num_glyphs);
+
+                        values_begin := s.head;
+                        if has_x_advance {
+                            s.head += x_advance_offset;
+                            ttf_try(read(lf, *s, .FWORD, *kerning));
+                        }
+                        s.head = values_begin + values_size;
+
+                        // 0 is stored too, because it overrides later class subtables.
+                        if has_code_point[right] {
+                            value, newly_added := find_or_add(*lf.font.kerning, make_kerning_key(left, right));
+                            if newly_added {
+                                value.* = kerning;
+                            }
+                        }
+                    }
+                }
+            } else if format == 2 { // matrix of left glyph class x right glyph class
+                left_class_offset, right_class_offset, left_class_count, right_class_count: u16 = ---;
+                ttf_try(read(*s, *left_class_offset));
+                ttf_try(read(*s, *right_class_offset));
+                ttf_try(read(*s, *left_class_count));
+                ttf_try(read(*s, *right_class_count));
+                matrix_begin := s.head;
+
+                // glyphs that aren't listed are class 0.
+                read_classes :: (s: *Serializer, classes: []u16, class_count: u16) -> bool {
+                    class_format: u16 = ---;
+                    ttf_try(read(s, *class_format));
+
+                    if class_format == 1 { // one class per glyph, starting at first
+                        first, count: u16 = ---;
+                        ttf_try(read(s, *first));
+                        ttf_try(read(s, *count));
+                        ttf_try(cast(s64) first + count <= classes.count);
+
+                        if count > 0 then for 0..count-1 {
+                            class: u16 = ---;
+                            ttf_try(read(s, *class));
+                            ttf_try(class < class_count);
+                            classes[first + it] = class;
+                        }
+                    } else if class_format == 2 { // one class per glyph range
+                        count: u16 = ---;
+                        ttf_try(read(s, *count));
+
+                        if count > 0 then for 0..count-1 {
+                            first, last, class: u16 = ---;
+                            ttf_try(read(s, *first));
+                            ttf_try(read(s, *last));
+                            ttf_try(read(s, *class));
+                            ttf_try(first <= last && last < classes.count);
+                            ttf_try(class < class_count);
+                            for glyph : first..last {
+                                classes[glyph] = class;
+                            }
+                        }
+                    } else {
+                        engine_error("unsupported 'GPOS' class definition format %", class_format);
+                        return false;
+                    }
+                    return true;
+                }
+
+                left_classes  := make_static_array(u16, lf.profile.num_glyphs,, temp);
+                right_classes := make_static_array(u16, lf.profile.num_glyphs,, temp);
+                s.head = subtable_begin + left_class_offset;
+                ttf_try(read_classes(*s, left_classes, left_class_count));
+                s.head = subtable_begin + right_class_offset;
+                ttf_try(read_classes(*s, right_classes, right_class_count));
+
+                // group the right glyphs by class, so that classes with no kerning can be skipped entirely.
+                right_glyphs := make_static_array([..]u16, right_class_count,, temp);
+                for * right_glyphs {
+                    it.allocator = temp;
+                }
+                for right_class, right : right_classes {
+                    if has_code_point[right] {
+                        array_add(*right_glyphs[right_class], xx right);
+                    }
+                }
+
+                for left : left_glyphs {
+                    if !has_code_point[left] || left_is_done[left] {
+                        continue;
+                    }
+                    left_is_done[left] = true;
+
+                    if !has_x_advance {
+                        continue;
+                    }
+
+                    row_begin := matrix_begin + cast(s64) left_classes[left] * right_class_count * values_size;
+                    for rights, right_class : right_glyphs {
+                        kerning: float = ---;
+                        s.head = row_begin + right_class * values_size + x_advance_offset;
+                        ttf_try(read(lf, *s, .FWORD, *kerning));
+                        if kerning == 0 {
+                            continue;
+                        }
+
+                        for right : rights {
+                            value, newly_added := find_or_add(*lf.font.kerning, make_kerning_key(left, right));
+                            if newly_added {
+                                value.* = kerning;
+                            }
+                        }
+                    }
+                }
+            } else {
+                engine_error("unsupported 'GPOS' pair adjustment format %", format);
+                return false;
+            }
+        }
+    }
+
+    return true;
 }
 
 calculate_ttf_checksum :: (file_data: []u8) -> u32 {
@@ -1173,3 +1562,22 @@ validate_table_checksum :: (lf: *Loading_Font, table: Table_Directory_Entry) -> 
     
     return true;
 }
+
+
+// Laying out a line
+
+// Keep a pen position that starts at (x0, baseline). For each character:
+
+// 1. Look up the glyph ID in cmap. If the character isn't there, use glyph 0 (.notdef).
+// 2. Draw the glyph's quad, using its bounding box relative to the pen.
+// 3. Move the pen right by the glyph's advance width.
+// 4. Add the kerning value between this glyph and the next one.
+
+// The quad (in y-down screen space) is:
+
+// left   = penX + xMin * scale
+// top    = baselineY - yMax * scale
+// width  = (xMax - xMin) * scale
+// height = (yMax - yMin) * scale
+
+// Put the quad's position and its advance in separate variables. The bounding box only decides where the quad sits. The advance alone moves the pen, and it is usually wider than the box because it includes side spacing. In TrueType, xMin normally equals lsb, so you can ignore lsb and just use the bounding box.

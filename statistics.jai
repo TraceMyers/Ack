@@ -1,4 +1,4 @@
-calculate_sum :: (array: []$T) -> T {
+array_sum :: (array: []$T) -> T {
     sum: T = 0;
     for value : array {
         sum += value;
@@ -6,37 +6,37 @@ calculate_sum :: (array: []$T) -> T {
     return sum;
 }
 
-calculate_mean :: (array: []$T) -> float64, success: bool {
+array_mean :: (array: []$T) -> float64, success: bool {
     if array.count <= 0 {
         return 0, false;
     }
-    sum := inline calculate_sum(array);
+    sum := inline array_sum(array);
     return sum / cast(float64) array.count, true;
 }
 
-calculate_min :: (array: []$T) -> T, success: bool {
+array_min :: (array: []$T) -> T, success: bool {
     if array.count <= 0 {
         return 0, false;
     }
     min_value := array[0];
-    if array.count > 1 then for 1..array.count-1 {
+    for 1..array.count-1 {
         min_value = min(min_value, array[it]);
     }
     return min_value, true;
 }
 
-calculate_max :: (array: []$T) -> T, success: bool {
+array_max :: (array: []$T) -> T, success: bool {
     if array.count <= 0 {
         return 0, false;
     }
     max_value := array[0];
-    if array.count > 1 then for 1..array.count-1 {
+    for 1..array.count-1 {
         max_value = max(max_value, array[it]);
     }
     return max_value, true;
 }
 
-calculate_median :: (in_array: []$T, sort_in_place: bool) -> float64, success: bool {
+array_median :: (in_array: []$T, sort_in_place: bool) -> float64, success: bool {
     if in_array.count == 0 {
         return 0, false;
     } else if in_array.count == 1 {
@@ -54,7 +54,7 @@ calculate_median :: (in_array: []$T, sort_in_place: bool) -> float64, success: b
     }
 }
 
-calculate_mode :: (array: []$T) -> T, success: bool {
+array_mode :: (array: []$T) -> T, success: bool {
     if array.count == 0 {
         return 0, false;
     } else if array.count <= 2 {
@@ -83,8 +83,8 @@ calculate_mode :: (array: []$T) -> T, success: bool {
     return mode.*, true;
 }
 
-calculate_mean_and_sum_of_square_error :: (array: []$T) -> mean: float64, sse: float64 {
-    mean := calculate_mean(array);
+array_mean_and_sum_of_square_error :: (array: []$T) -> mean: float64, sse: float64 {
+    mean := array_mean(array);
     sse: float64;
     for value : array {
         sse += square(value - mean);
@@ -92,17 +92,17 @@ calculate_mean_and_sum_of_square_error :: (array: []$T) -> mean: float64, sse: f
     return mean, sse;
 }
 
-calculate_mean_and_variance :: (array: []$T, sample_variance := true) -> mean: float64, variance: float64 {
+array_mean_and_variance :: (array: []$T, sample_variance := true) -> mean: float64, variance: float64 {
     sample_size := ifx sample_variance then array.count - 1 else array.count;
     if sample_size <= 1 {
-        return calculate_mean(array), 0;
+        return array_mean(array), 0;
     }
-    mean, sse := calculate_mean_and_sum_of_square_error(array);
+    mean, sse := array_mean_and_sum_of_square_error(array);
     return mean, sse / cast(float64) sample_size;
 }
 
-calculate_mean_and_standard_deviation :: (array: []$T, sample_sd := true) -> mean: float64, sd: float64 {
-    mean, variance := calculate_mean_and_variance(array, sample_sd);
+array_mean_and_standard_deviation :: (array: []$T, sample_sd := true) -> mean: float64, sd: float64 {
+    mean, variance := array_mean_and_variance(array, sample_sd);
     if variance == 0 {
         return mean, 0;
     }

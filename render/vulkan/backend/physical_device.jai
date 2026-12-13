@@ -284,7 +284,7 @@ set_physical_device_size :: (physical: *Physical_Device) -> bool {
     memory_properties: VkPhysicalDeviceMemoryProperties;
     vkGetPhysicalDeviceMemoryProperties(physical.obj, *memory_properties);
 
-    for 0..memory_properties.memoryHeapCount-1 {
+    if memory_properties.memoryHeapCount > 0 then for 0..memory_properties.memoryHeapCount-1 {
         if memory_properties.memoryHeaps[it].flags & .DEVICE_LOCAL_BIT {
             physical.size = memory_properties.memoryHeaps[it].size;
             return true;

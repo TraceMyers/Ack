@@ -79,7 +79,7 @@ array_unordered_remove_by_value :: (using array: *Hybrid_Storage_Array($T), item
             move_to_internal_allocation(array);
         }
     } else {
-        if internal_count > 0 then for 0..internal_count-1 {
+        for 0..internal_count-1 {
             if internal_items[it] == item {
                 if it != internal_count - 1 {
                     internal_items[it] = internal_items[internal_count-1];

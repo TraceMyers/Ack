@@ -1,6 +1,14 @@
+array_sample :: (array: []$T, state: *Random_State = null) -> T {
+    x := ifx state then random_get_zero_to_one(state) else random_get_zero_to_one();
+    // multiply by the whole probability space. * array.count-1 truncates it,
+    // which makes end values 0 and array.count-1 less likely.
+    i := min(cast(u64) (x * array.count), cast(u64) (array.count-1));
+    return array[i];
+}
+
 // credit to Marc "MAHK" LeBlanc
 // predicate can take either pointer to T or just T. returns the same.
-random_select :: (array: []$T1, predicate: (x: $T2) -> bool, _state: *Random_State = null) -> T2 #modify { 
+array_sample :: (array: []$T1, predicate: (x: $T2) -> bool, _state: *Random_State = null) -> T2 #modify { 
     return T2 == T1 || type_2_is_pointer_to_type_1(T1, T2);
 } {
     best_score := -1.0;
@@ -93,20 +101,11 @@ make_pmf :: (pdf: (x: float) -> y: float, min_x: float, max_x: float, sample_res
 
     for y : curve.y_values {
         sample_count := round(y * inv_max_y * sample_granularity);
-        if sample_count > 0 { 
-            x := get_lut_x_value(it_index, min_x, max_x, sample_resolution);
-            for 0..sample_count - 1 {
-                array_add(*pmf, x);
-            }
+        x := get_lut_x_value(it_index, min_x, max_x, sample_resolution);
+        for 0..sample_count - 1 {
+            array_add(*pmf, x);
         }
     }
 
     return pmf;
 }
-
-sample :: (array: []$T, state: *Random_State = null) -> T {
-    x := ifx state then random_get_zero_to_one(state) else random_get_zero_to_one();
-    i := round(respace(x, {0, 1}, {0, xx (array.count - 1)}));
-    return array[i];
-}
-

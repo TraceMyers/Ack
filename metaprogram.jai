@@ -11,6 +11,13 @@ Error_Response :: enum u8 {
     IGNORE;
 }
 
+scope_set_var :: (var: *$T, value: T, caller := #scope_caller) #expand {
+    // var_ptr := #insert #run tprint("*caller.%", var_name);
+    var_cache := var.*;
+    var.* = value;
+    defer,scope(caller) var.*= var_cache;
+}
+
 aligned_offset :: inline (base_offset: int, size: int, count: int, align_after: int) -> int {
     total_size := base_offset + size * count;
     return ((total_size - 1) / align_after + 1) * align_after;
