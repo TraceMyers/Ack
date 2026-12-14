@@ -48,7 +48,7 @@ draw_quad_2d :: (upper_left: Vector2, lower_right: Vector2, color: Color4f, roun
 
     set_quad_draw_mode(.COLOR);
 
-    draw_quad_2d_body(upper_left, lower_right, rounding_factor, size_dependent_rounding);
+    using draw_quad_2d_body(upper_left, lower_right, rounding_factor, size_dependent_rounding);
 
     array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv_ul, uv_lr, {}, color, rounding, 0, 0, 0});
     array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, {}, color, rounding, 0, 0, 0});
@@ -64,7 +64,7 @@ draw_quad_2d :: (upper_left: Vector2, lower_right: Vector2, texture: Texture, ti
 
     set_quad_draw_mode(.TEXTURE);
 
-    draw_quad_2d_body(upper_left, lower_right, rounding_factor, size_dependent_rounding);
+    using draw_quad_2d_body(upper_left, lower_right, rounding_factor, size_dependent_rounding);
 
     slot := engine.renderer.texture_buffers[texture.buffer_index].image.texture_slot;
 
@@ -389,7 +389,7 @@ ndc :: inline (window_pos: Vector2, inv_viewport: Vector2) -> ndc_pos: Vector2 {
     return norm_pos * 2 - 1;
 }
 
-draw_quad_2d_body :: (upper_left: Vector2, lower_right: Vector2, rounding_factor: float, size_dependent_rounding: bool, caller := #scope_caller) #expand {
+draw_quad_2d_body :: (upper_left: Vector2, lower_right: Vector2, rounding_factor: float, size_dependent_rounding: bool, caller := #scope_caller) -> Scope #expand {
     REFERENCE_CORNER_RADIUS :: 48.0; // todo: resolution dependent?
     REFERENCE_MIN_DIMENSION :: 1000.0;
 
@@ -417,7 +417,10 @@ draw_quad_2d_body :: (upper_left: Vector2, lower_right: Vector2, rounding_factor
     ndc_ur := Vector2.{ndc_lr.x, ndc_ul.y};
     ndc_ll := Vector2.{ndc_ul.x, ndc_lr.y};
 
-    #scope_bind(caller)(uv_ul, uv_lr, uv_ur, uv_ll, min_dim, rounding, ndc_ul, ndc_lr, ndc_ur, ndc_ll);
+    generated_scope :: #scope_make(caller);
+    #scope_bind(generated_scope)(uv_ul, uv_lr, uv_ur, uv_ll, min_dim, rounding, ndc_ul, ndc_lr, ndc_ur, ndc_ll);
+
+    return,macro_constant generated_scope;
 }
 
 set_quad_draw_mode :: inline (mode: Quad_Draw_Mode) {
