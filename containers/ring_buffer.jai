@@ -21,6 +21,14 @@ make_ring_buffer :: inline ($T: Type, size: int) -> Ring_Buffer(T) {
     return ifx size == 0 then Ring_Buffer(T).{} else Ring_Buffer(T).{items=NewArray(size, T)};
 }
 
+peek_front :: (using buffer: *Ring_Buffer($T)) -> T {
+    return buffer.items[buffer.front];
+}
+
+peek_back :: (using buffer: *Ring_Buffer($T)) -> T {
+    return buffer.items[buffer.back];
+}
+
 push_front :: (using buffer: *Ring_Buffer($T), item: T) {
     engine_check(items.count > 0);
     push_impl(buffer, item, *front, *back, decrement_wrap);
@@ -41,7 +49,7 @@ pop_back :: (using buffer: *Ring_Buffer($T)) -> T {
     return pop_impl(buffer, *back, decrement_wrap);
 }
 
-count :: (using buffer: *Ring_Buffer) -> int {
+get_count :: (using buffer: *Ring_Buffer) -> int {
     if front == EMPTY {
         return 0;
     } else if back >= front {
@@ -57,9 +65,10 @@ make_array :: (using buffer: *Ring_Buffer($T)) -> []T {
     }
 
     buf_i := front;
-    out_array := NewArray(count(buffer), T);
+    count := get_count(buffer);
+    out_array := NewArray(count, T);
 
-    for 0..out_array.count-1 {
+    for 0..count-1 {
         out_array[it] = items[buf_i];
         buf_i = increment_wrap(buf_i, cast(u32) 0, cast(u32) (items.count-1));
     }
@@ -75,7 +84,7 @@ push_impl :: (using buffer: *Ring_Buffer($T1), item: T1, pushing: *u32, other: *
         front = 0;
         back  = 0;
     } else {
-        if count(buffer) == items.count {
+        if get_count(buffer) == items.count {
             if on_erasure != null {
                 on_erasure(*items[other.*], *item);
             }

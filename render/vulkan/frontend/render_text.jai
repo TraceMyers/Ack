@@ -42,12 +42,12 @@ Text_Cursor :: struct {
     // buffered_
 }
 
-// font units / units per em -> ems (normalized coords relative to em box, which is traditionally a box that contains every glyph with some padding, but in digital fonts, glyphs may travel outside of the em.) 
+// font units / units per em -> ems (normalized coords relative to em box, which is traditionally a box that contains every glyph + some padding, but in digital fonts, glyphs may travel outside of the em.) 
 // 1 point = 1/72 inch
-// dpi = dots/inch
-// (dots/inch) / (72 points / 1 in) -> dots/point = px / point
-// (px / point) * point size = px_per_em
-// ems * px_per_em -> pixels
+// dpi = dots/inch = pixels/inch
+// (pixels / inch) / (72 points / 1 in) -> pixels / point
+// (pixels / point) * point size = pixels per em
+// ems * pixels per em -> pixels
 points_to_pixels_per_em :: (point_size: float) -> float {
     px_per_point := window_dpi / 72.0;
     return point_size * px_per_point;
@@ -197,16 +197,16 @@ render_text :: (cursor: *Text_Cursor, text: string) {
 
                 if is_curve {
                     curve_pos *= cursor.pixels_per_em;
-                    dist1 := distance(cur_pos, curve_pos);
-                    dist2 := distance(curve_pos, next_pos);
-                    steps := round(max((dist1 + dist2) / 12.0, 1.0));
-                    prev_pos := cur_pos;
-                    for 1..steps {
-                        t := cast(float) it / steps;
-                        pos := quadratic_bezier_interpolate(cur_pos, curve_pos, next_pos, t);
-                        draw_line_2d(origin + prev_pos, origin + pos, COLOR4F_RED, 1);
-                        prev_pos = pos;
-                    }
+                    // dist1 := distance(cur_pos, curve_pos);
+                    // dist2 := distance(curve_pos, next_pos);
+                    // steps := round(max((dist1 + dist2) / 12.0, 1.0));
+                    // prev_pos := cur_pos;
+                    // for 1..steps {
+                    //     t := cast(float) it / steps;
+                    //     pos := quadratic_bezier_interpolate(cur_pos, curve_pos, next_pos, t);
+                    //     draw_line_2d(origin + prev_pos, origin + pos, COLOR4F_RED, 1);
+                    //     prev_pos = pos;
+                    // }
                     bbox_min = min(cur_pos.y, next_pos.y);
                     bbox_max = max(cur_pos.y, next_pos.y);
                     if curve_pos.y < bbox_min || curve_pos.y > bbox_max {
@@ -216,7 +216,7 @@ render_text :: (cursor: *Text_Cursor, text: string) {
                     }
 
                 } else {
-                    draw_line_2d(origin + cur_pos, origin + next_pos, COLOR4F_RED, 1); 
+                    // draw_line_2d(origin + cur_pos, origin + next_pos, COLOR4F_RED, 1); 
                     bbox_min = min(cur_pos.y, next_pos.y);
                     bbox_max = max(cur_pos.y, next_pos.y);
                     curve_pos = (cur_pos + next_pos) * 0.5;

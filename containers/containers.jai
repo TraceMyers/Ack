@@ -213,12 +213,12 @@ containers_test :: () -> bool {
     {
         rb := make_ring_buffer(int, 4);
         defer array_free(rb.items);
-        test_condition(count(*rb) == 0);
+        test_condition(get_count(*rb) == 0);
         test_condition(make_array(*rb).count == 0);
 
         for 1..3 push_back(*rb, it);
         push_front(*rb, 0);
-        test_condition(count(*rb) == 4);
+        test_condition(get_count(*rb) == 4);
         {
             items := make_array(*rb);
             defer array_free(items);
@@ -227,7 +227,7 @@ containers_test :: () -> bool {
 
         // pushing onto a full buffer overwrites the other end
         push_back(*rb, 4);
-        test_condition(count(*rb) == 4);
+        test_condition(get_count(*rb) == 4);
         push_front(*rb, -1);
         {
             items := make_array(*rb);
@@ -237,10 +237,10 @@ containers_test :: () -> bool {
 
         test_condition(pop_front(*rb) == -1);
         test_condition(pop_back(*rb) == 3);
-        test_condition(count(*rb) == 2);
+        test_condition(get_count(*rb) == 2);
         test_condition(pop_back(*rb) == 2);
         test_condition(pop_front(*rb) == 1);
-        test_condition(count(*rb) == 0);
+        test_condition(get_count(*rb) == 0);
 
         // usable again after emptying, and wraps around the end of the storage
         for 10..15 push_back(*rb, it);

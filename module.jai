@@ -129,6 +129,8 @@ game_engine_init :: (
     egi_try(create_renderer(renderer_settings));
     egi_try(create_physical_world(physical_world_settings));
 
+    engine.clock = {};
+
     engine.initialized = true;
     return true;
 }
@@ -140,7 +142,7 @@ game_engine_loop :: () {
         return;
     }
 
-    init_clock(*engine.clock);
+    init_clock(*engine.clock, false);
 
     while !engine.settings.quit {
         reset_temporary_storage();

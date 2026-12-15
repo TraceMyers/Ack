@@ -9,13 +9,14 @@ Loop_Clock :: struct {
 
     time: float64;
     delta_time: float32;
-    unscaled_delta_time: float32;
 
     // multiplier applied to 'delta_time' every frame. does not effect 'time'.
     delta_time_scale: float64 = 1.0;
     
     sync: Clock_Sync = .AUTO;
     manual_sync_frame_time_ms: float64 = 1.0/60.0;
+
+    unscaled_delta_times: Ring_Buffer(float64);
 
     auto_sync_data: struct {
         // configure
@@ -31,11 +32,15 @@ Loop_Clock :: struct {
     };
 }
 
-init_clock :: (clock: *Loop_Clock, auto_target_frame_times_override: []float64 =.[]) {
-    clock.* = {};
+init_clock :: (clock: *Loop_Clock, reset := true) {
+    if reset {
+        clock.* = {};
+    }
     clock.time = seconds_since_init();
-    clock.unscaled_delta_time = 1.0 / 60.0;
-    clock.delta_time = xx (clock.unscaled_delta_time * clock.delta_time_scale);
+    unscaled_delta_time := 1.0 / 60.0;
+    clock.delta_time = xx (unscaled_delta_time * clock.delta_time_scale);
+    clock.unscaled_delta_times = make_ring_buffer(float64, 200);
+    push_front(*clock.unscaled_delta_times, unscaled_delta_time);
 }
 
 update_clock :: (clock: *Loop_Clock) {
@@ -51,18 +56,18 @@ update_clock :: (clock: *Loop_Clock) {
     }
 
     frame_time := new_time - clock.time;
-    clock.unscaled_delta_time = xx clamp(frame_time, 1.0/10_000.0, 0.3);
-    clock.delta_time = xx (clock.unscaled_delta_time * clock.delta_time_scale);
+    unscaled_delta_time := clamp(frame_time, 1.0/10_000.0, 0.3);
+    clock.delta_time = xx (unscaled_delta_time * clock.delta_time_scale);
     clock.time = new_time;
     clock.frame += 1;
+    push_front(*clock.unscaled_delta_times, unscaled_delta_time);
 }
 
 auto_sync :: (clock: *Loop_Clock) -> float64 {
     using clock.auto_sync_data;
 
     target_frame_time_ms := target_frame_times[target_frame_time_index] * 1000.0;
-    new_time, wait_time_ms := wait(clock.time, target_frame_time_ms);
-    begin_wait_time := new_time - wait_time_ms * (1.0 / 1000.0);
+    new_time, wait_time_ms := wait_from(clock.time, target_frame_time_ms);
 
     // todo: this currently requires that the spike last > 1sec to shift down a gear. however, it should probably
     // do a simple analysis of the frequency and length of spikes and determine the sync frame time from that. 
@@ -90,31 +95,31 @@ auto_sync :: (clock: *Loop_Clock) -> float64 {
 }
 
 manual_sync :: (clock: *Loop_Clock) -> new_time: float64 {
-    new_time := wait(clock.time, clock.manual_sync_frame_time_ms * 1000.0);
+    new_time := wait_from(clock.time, clock.manual_sync_frame_time_ms);
     return new_time;
 }
 
-// highly accurate wait.
+// accurate wait.
 wait_until :: (time_seconds: float64) -> current_time_seconds: float64, wait_time_ms: float64 {
     current_time_seconds := seconds_since_init();
     current_time, wait_time_ms := wait((time_seconds - current_time_seconds) * 1000.0);
     return current_time, wait_time_ms;
 }
 
-// highly accurate wait.
+// accurate wait.
 wait :: (wait_ms: float64) -> current_time_seconds: float64, wait_time_ms: float64 {
     start_time := seconds_since_init();
-    current_time, wait_time_ms := wait(start_time, wait_ms);
+    current_time, wait_time_ms := wait_from(start_time, wait_ms);
     return current_time, wait_time_ms;
 }
 
-// highly accurate wait.
+// accurate wait.
 // best choice for frame sync, because it doesn't call seconds_since_init an extra time
 // like the wrapper implementations do. (the extra call bakes in a frame rate dependent
 // overhead that decreases accuracy.)
 // progressive backoff starting with OS-level timer then cpu pauses. waits until at least 
 // wait_ms time has passed since start_time_seconds.
-wait :: (start_time_seconds: float64, wait_ms: float64) -> current_time_seconds: float64, wait_time_ms: float64 {
+wait_from :: (start_time_seconds: float64, wait_ms: float64) -> current_time_seconds: float64, wait_time_ms: float64 {
     if wait_ms <= 0 {
         return start_time_seconds, 0;
     }
@@ -125,7 +130,7 @@ wait :: (start_time_seconds: float64, wait_ms: float64) -> current_time_seconds:
 
     MEASURED_MINIMUM_INACCURATE_WAIT_TIME_MS :: 0.5;
 
-    INACCURATE_WAIT_BUFFER_TIME :: MEASURED_MINIMUM_INACCURATE_WAIT_TIME_MS * 2.5;
+    INACCURATE_WAIT_BUFFER_TIME :: MEASURED_MINIMUM_INACCURATE_WAIT_TIME_MS * 2.2;
     roomy_wait_time_ms := wait_ms - INACCURATE_WAIT_BUFFER_TIME;
 
     while spent_ms < roomy_wait_time_ms {
@@ -190,4 +195,21 @@ wait_inaccurate :: inline (wait_ms: float64) -> time_spent_ms: float64, end_time
     // } else {
     //     sleep_milliseconds(max(cast(s32) wait_ms, 1));
     // }
+}
+
+smoothed_unscaled_delta_time :: (clock: Loop_Clock) -> float32 {
+    delta_times := make_array(*clock.unscaled_delta_times);
+
+    sum: float64;
+    factor_sum: float64;
+    factor: float64 = 1.0;
+    decay: float64 = 0.975;
+
+    for delta_times {
+        sum += it * factor;
+        factor_sum += factor;
+        factor *= decay;
+    }
+
+    return xx (sum / factor_sum);
 }

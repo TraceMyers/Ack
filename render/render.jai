@@ -178,7 +178,7 @@ update_renderer :: () {
 
     using engine.renderer;
     delta_time               = engine.clock.delta_time;
-    unscaled_delta_time      = engine.clock.unscaled_delta_time;
+    unscaled_delta_time      = xx peek_front(*engine.clock.unscaled_delta_times);
     global_shader_time       = xx engine.clock.time;
     global_shader_delta_time = engine.clock.delta_time;
 
