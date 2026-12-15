@@ -182,7 +182,7 @@ seconds_since_init_cycle_count: u64 = SECONDS_SINCE_INIT_CYCLE_COUNT_DEFAULT;
 estimate_cycle_count :: (samples: []u64) -> float64, bool {
     if samples.count >= 1 {
         // assuming normal distribution
-        mean, sd := calculate_mean_and_standard_deviation(samples);
+        mean, sd := array_mean_and_standard_deviation(samples);
         critical_value_95p := 1.96;
         // max value in 95% confidence interval
         cycle_count_est := mean + critical_value_95p * (sd / sqrt(cast(float) samples.count));
@@ -204,6 +204,7 @@ estimate_cycle_count :: (samples: []u64) -> float64, bool {
     SetForegroundWindow :: (window: Win32.HWND) -> Win32. BOOL #foreign user32;
     SetFocus :: (window: Win32.HWND) -> Win32.BOOL #foreign user32;
     ShowCursor :: (show: bool) -> s32 #foreign user32;
+    GetDpiForWindow :: (window: Win32.HWND) -> u32 #foreign user32;
 
     SetEvent :: (handle: Win32.HANDLE) -> Win32.BOOL #foreign kernel32;
     ResetEvent :: (handle: Win32.HANDLE) -> Win32.BOOL #foreign kernel32;
@@ -227,7 +228,6 @@ estimate_cycle_count :: (samples: []u64) -> float64, bool {
         wAttributes: s16;
         srWindow: Win32.SMALL_RECT;
         dwMaximumWindowSize: Win32.COORD;
-
     }
 
     Char_Info :: struct {

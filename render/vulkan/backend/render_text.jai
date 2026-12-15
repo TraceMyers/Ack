@@ -521,6 +521,8 @@ read_ttf_table_hhea :: (table_data: []u8, lf: *Loading_Font) -> bool {
     // only valid version as far as I'm aware
     ttf_try(table_version.major == 1 && table_version.minor == 0 && table_version.patch == 0);
 
+    lf.font.vertical_advance = ascender - descender;
+
     return true;
 }
 
@@ -869,6 +871,10 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
         ttf_try(read(lf, *s, .FWORD, *glyph.x_max)); // upper right
         ttf_try(read(lf, *s, .FWORD, *glyph.y_max));
 
+        // flip y coords around the baseline
+        glyph.y_min *= -1.0;
+        glyph.y_max *= -1.0;
+
         if number_of_contours > 0 { // simple glyph description
             glyph.contours_begin = xx lf.font.contours.count;
             glyph.contours_count = xx number_of_contours;
@@ -967,8 +973,9 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
                         points[it].x = prev_coord + xx point_delta / cast(float) units_per_em;
                         prev_coord = points[it].x;
                     } else {
-                        points[it].y = prev_coord + xx point_delta / cast(float) units_per_em;
+                        points[it].y = (prev_coord + xx point_delta / cast(float) units_per_em);
                         prev_coord = points[it].y;
+                        points[it].y *= -1; // flip y coords around baseline for rendering
                     }
                 }
 

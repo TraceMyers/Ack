@@ -122,12 +122,12 @@ align_of :: (info: *Type_Info, max_depth := 50, max_align := S64_MAX) -> int {
     return align;
 }
 
-run_or_return_failure :: ($proc_call: Code, do_log := true, do_log_error := true, flags: Log_Flags=0, loc := #caller_location) #expand {
+run_or_return_failure :: ($proc_call: Code, do_log := false, do_log_error := true, flags: Log_Flags=0, loc := #caller_location) #expand {
     proc_name :: #run code_string(proc_call);
     if do_log then log("calling %", proc_name, flags=flags, loc=loc);
     run_success := #insert proc_call;
     if !run_success {
-        if do_log_error then log("failed while calling %", proc_name, flags=flags|.ERROR, loc=loc);
+        if do_log_error then log("% returned false", proc_name, flags=flags|.ERROR, loc=loc);
         #if BREAK_ON_RUN_OR_RETURN_FAILURE {
             debug_break();
         }
@@ -138,12 +138,12 @@ run_or_return_failure :: ($proc_call: Code, do_log := true, do_log_error := true
 engine_run_or_return_failure :: ($code: Code, flags: Log_Flags=0, $log_proc: Engine_Log_Procedure = engine_log, $fail_log_proc: Engine_Log_Procedure = engine_error, loc := #caller_location) #expand #no_debug {
     code_str :: #run code_string(code);
     #if log_proc {
-        log_proc("checking %", code_str, flags=flags, loc=loc);
+        log_proc("calling %", code_str, flags=flags, loc=loc);
     }
     run_success := #insert code;
     if !run_success {
         #if fail_log_proc {
-            fail_log_proc("% failed.", code_str, flags=flags, loc=loc);
+            fail_log_proc("% returned false", code_str, flags=flags, loc=loc);
         }
         #if BREAK_ON_RUN_OR_RETURN_FAILURE {
             debug_break();

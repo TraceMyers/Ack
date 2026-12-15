@@ -13,6 +13,7 @@
 #load "trigonometry_and_exponentials.jai";
 #load "vector.jai";
 #load "frustum.jai";
+#load "curves.jai";
 // #load "rect.jai";
 
 math_test :: () -> bool {

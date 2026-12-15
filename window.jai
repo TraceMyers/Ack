@@ -5,6 +5,7 @@ get_dimensions             :: Window_Creation.get_dimensions;
 
 window: Window_Type;
 window_x, window_y, window_width, window_height: s32;
+window_dpi: float;
 
 Window_Creation_Settings :: struct {
     name := "Ack! a window!";
@@ -28,6 +29,14 @@ create_window :: (settings: Window_Creation_Settings) -> bool {
     // get initial dimensions because we won't update this until the first resize
     update_cached_window_position_and_dimensions();
     // make_window_take_focus(window);
+
+    window_dpi = xx GetDpiForWindow(window);
+    if window_dpi == 0 {
+        engine_warning("win32 GetDpiForWindow returned unexpected value 0. setting to default 96");
+        // default dpi. dots = pixels. but in modern times it's just 96 * display scale.
+        // dpi is the factor that puts it in scaled units of distance.
+        window_dpi = 96.0; 
+    }
 
     return true;
 }

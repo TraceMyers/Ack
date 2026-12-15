@@ -124,6 +124,7 @@ game_engine_init :: (
 
     egi_try :: #bake_arguments engine_run_or_return_failure(flags=.VERBOSE_ONLY);
 
+    egi_try(recommended_system_init());
     egi_try(create_window(window_settings));
     egi_try(create_renderer(renderer_settings));
     egi_try(create_physical_world(physical_world_settings));
