@@ -9,11 +9,15 @@ Text_Cursor :: struct {
     max_width := FLOAT32_MAX;
     justify: Text_Justify;
     color := COLOR4F_WHITE;
-    draw_count_at_justify: int;
-    glyphs_since_space: int;
-    prev_kerning: float;
-    prev_advance: float;
-    advances_since_space: float;
+
+    // cleared at the top of every draw_text()
+    using transient: struct {
+        draw_count_at_justify: int;
+        glyphs_since_space: int;
+        prev_kerning: float;
+        prev_advance: float;
+        advances_since_space: float;
+    }
 }
 
 // font units / units per em -> ems (normalized coords relative to em box, which is traditionally a box that contains every glyph + some padding, but in digital fonts, glyphs may travel outside of the em.) 
@@ -28,6 +32,7 @@ points_to_pixels_per_em :: (point_size: float) -> float {
 }
 
 draw_text :: (cursor: *Text_Cursor, text: string, go_to_next_line := false) {
+    cursor.transient = {};
     cursor.draw_count_at_justify = engine.renderer.draws.glyphs.count;
     draw_text(cursor.font, *cursor.pen, cursor.pixels_per_em, cursor.color, text, wrap, cursor);
     justify_text(cursor);
@@ -127,30 +132,38 @@ wrap :: (cur_code_point: u32, prev: *Glyph, cur: *Glyph, kerning: float, next_po
     add_x_diff   := (kerning + cur.advance) * cursor.pixels_per_em;
     total_x_diff := cur_x_diff + add_x_diff;
 
-    flags: Pre_Draw_Glyph_Flags;
+    cur_glyph_is_space := cur.outline < 0;
 
-    // if is whitespace
-    if cur.outline < 0 {
+    if cur_glyph_is_space {
         cursor.glyphs_since_space = 0;
         cursor.advances_since_space = 0;
     } else {
+        // saving pen advances so they can be rewound when a word clips the edge of the desk.
         cursor.glyphs_since_space += 1;
         cursor.advances_since_space += (cursor.prev_kerning + cursor.prev_advance) * cursor.pixels_per_em;
     }
 
+    flags: Pre_Draw_Glyph_Flags;
+    
+    // if the pen is about to advance off the desk
     if cur_x_diff + add_x_diff > cursor.max_width && cursor.advances_since_space > 0 {
         flags |= .SKIP_GLYPH |.SKIP_KERNING | .RESET_KERNING;
 
-        if cur.outline >= 0 {
+        if !cur_glyph_is_space {
+            // rewind so that 1. we're not rendering a space at the end of the line, 2. we're not rendering a space at the beginning of the next, and 3. words are not cut off by the max_width
             engine.renderer.draws.glyphs.count -= cursor.glyphs_since_space - 1;
             next_position.* -= cursor.glyphs_since_space;
-            cursor.pen.x -= cursor.advances_since_space;
+            cursor.pen.x -= max(cursor.advances_since_space, 0);
         }
 
         justify_text(cursor);
         next_line(cursor);
 
+        // glyphs_since_space only has meaning per-line.
         cursor.glyphs_since_space = 0;
+        // advances_since_space is set to a very negative number so that a space (" ")
+        // will later have to be hit, setting advances_sine_space to zero, before the sum
+        // becomes positive.
         cursor.advances_since_space = -FLOAT32_MAX;
     }
 
