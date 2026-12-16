@@ -1,18 +1,19 @@
+// todo: dynamic rects w/ textures
 push_ui_rect :: (_anchor: Vector2, _pivot: Vector2, dims: Rect_Vector, offset: Vector2) -> Rect {
     using engine.renderer.ui;
 
     if dynamic_rect_stack.count > 0 {
         engine_check(dims.type == .PIXEL);
 
-        prev_stack_size := engine.renderer.ui.rect_stack.count;
         array_add(*dynamic_rect_stack, {_anchor, _pivot, offset, true, style.rect});
         push_composite_rect(dims.vector, ..dynamic_rect_stack);
 
+        base := rect_stack.count - dynamic_rect_stack.count;
         for 0..dynamic_rect_stack.count-1 {
             if !dynamic_rect_stack[it].draw {
                 continue;
             }
-            rect := engine.renderer.ui.rect_stack[prev_stack_size + it];
+            rect := engine.renderer.ui.rect_stack[base + it];
             lower_right := rect.upper_left + rect.dimensions;
             draw_quad_2d(rect.upper_left, lower_right, dynamic_rect_stack[it].draw_style.color, dynamic_rect_stack[it].draw_style.rounding);
         }

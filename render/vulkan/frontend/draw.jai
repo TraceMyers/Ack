@@ -20,11 +20,13 @@ Quad_Batch :: struct {
 }
 
 Frame_Draws :: struct {
-    lines:         [..]Line_Draw;
-    timed_lines:   [..]Timed_Line_Draw;
-    quads:         [..]Quad_Vertex;
-    glyphs:        [..]Glyph_Instance;
-    quad_batches:  [..]Quad_Batch;
+    lines:           [..]Line_Draw;
+    timed_lines:     [..]Timed_Line_Draw;
+    quads:           [..]Quad_Vertex;
+    glyphs:          [..]Glyph_Instance;
+    quad_batches:    [..]Quad_Batch;
+    buffered_glyphs: [..]Glyph_Instance;
+    buffered_font:   *Font;
 }
 
 Line_Draw :: struct {
@@ -381,6 +383,8 @@ reset_frame_draws :: () {
     array_reset_keeping_memory(*draws.quads);
     array_reset_keeping_memory(*draws.glyphs);
     array_reset_keeping_memory(*draws.quad_batches);
+    array_reset_keeping_memory(*draws.buffered_glyphs);
+    draws.buffered_font = null;
     for *draws.timed_lines {
         it.time_remaining -= unscaled_delta_time;
         if it.time_remaining <= 0 {

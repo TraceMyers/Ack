@@ -159,15 +159,22 @@ Glyph_Frame_Header :: struct {
 }
 
 // draws a glyph with its em box scaled to pixels_per_em, its origin at origin (window pixels)
-draw_glyph :: (font: *Font, glyph: Glyph, origin: Vector2, pixels_per_em: float, color: Color4f, code_point: u32 = 0) {
+draw_glyph :: (font: *Font, glyph: Glyph, origin: Vector2, pixels_per_em: float, color: Color4f, code_point: u32 = 0, buffer := false) {
     using engine.renderer;
+
     if glyph.outline < 0 {
         return;
     }
+
     render_check(font.gpu_buffer.allocator.proc != null, "font % isn't on the gpu. load it with load_font.", font.path);
 
-    set_quad_draw_mode(.FONT, gpu_address(font.gpu_buffer));
-    array_add(*draws.glyphs, {origin, pixels_per_em, color, glyph.outline, code_point});
+    if buffer {
+        array_add(*draws.buffered_glyphs, {origin, pixels_per_em, color, glyph.outline, code_point});
+    } else {
+        set_quad_draw_mode(.FONT, gpu_address(font.gpu_buffer));
+        array_add(*draws.glyphs, {origin, pixels_per_em, color, glyph.outline, code_point});
+    }
+
     return;
 }
 

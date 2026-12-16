@@ -51,6 +51,8 @@ load_font :: (fonts_relative_path: string) -> *Font {
 unload_font :: (font: *Font) {
     using engine.renderer;
 
+    engine_check(draws.buffered_font != font);
+
     removed := table_remove(*fonts, font.path);
     engine_check(removed, "font % isn't loaded", font.path);
 

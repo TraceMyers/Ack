@@ -29,7 +29,6 @@ using Default_Color_Palette :: struct {
 };
 
 GREY_FACTORS :: Color3f.{0.2126, 0.7152, 0.0722};
-
 FLOAT_RGB_TYPES :: Type.[Color3f, Color4f];
 
 HSY_Component :: enum {
@@ -421,7 +420,6 @@ rgb_to_hsy :: (rgb: $T/FLOAT_RGB_TYPES) -> Color_HSY {
     
     // the reference color (pure hue) has saturation=1
     max_saturated := to_max_saturation(rgb);
-
     hsy.luminance = get_grey_value(rgb);
 
     // this represents 0.5 lightness, because the most saturated version of a color is halfway between black and white.
@@ -450,7 +448,7 @@ rgb_to_hsy :: (rgb: $T/FLOAT_RGB_TYPES) -> Color_HSY {
             // infinity as denom goes to zero, but 1 is max value for saturation.
             hsy.saturation = ifx numerator == 0 then 0.0 else 1.0;
         } else {
-            hsy.saturation = numerator / denominator;
+            hsy.saturation = min(numerator / denominator, 1.0);
         }
     }
 
@@ -487,7 +485,11 @@ rgb_to_hsy :: (rgb: $T/FLOAT_RGB_TYPES) -> Color_HSY {
 // star   = imagine a color wheel, move in a star pattern, generating a set of alternatingly
 // opposite-ish hues.
 // todo: the star algorithm is essentially n steps with 2 stages of alternation. stages of alternation could also be parameterized
-sample_linear_color_space :: (steps: int, initial_hue := 0.0, saturation := 1.0, lightness := 0.5, alpha := 1.0, move_pattern := enum { LINEAR; STAR; }.LINEAR) -> []Color4f {
+sample_linear_color_space :: (steps: int, initial_hue := 0.0, saturation := 1.0, lightness := 0.5, alpha := 1.0, move_pattern := enum { LINEAR; STAR; }.LINEAR, $output_hsy := false) -> []$T 
+#modify {
+    T = ifx output_hsy then Color_HSY else Color4f;
+    return true;
+} {
     engine_check(is_norm_float(initial_hue), level=.HIGH);
     engine_check(is_norm_float(saturation), level=.HIGH);
     engine_check(is_norm_float(lightness), level=.HIGH);
@@ -498,7 +500,11 @@ sample_linear_color_space :: (steps: int, initial_hue := 0.0, saturation := 1.0,
     }
 
     initial_hue = clamp(initial_hue, 0, 1);
-    colors := make_static_array(Color4f, steps);
+    #if output_hsy {
+        colors := make_static_array(Color_HSY, steps);
+    } else {
+        colors := make_static_array(Color4f, steps);
+    }
 
     hsy := Color_HSY.{saturation=saturation, alpha=alpha};
     opposite_begin := div_ceil(steps, 2);
@@ -524,7 +530,11 @@ sample_linear_color_space :: (steps: int, initial_hue := 0.0, saturation := 1.0,
         }
         set_lightness(*hsy, lightness);
 
-        colors[it] = hsy_to_rgb(hsy);
+        #if output_hsy {
+            colors[it] = hsy;
+        } else {
+            colors[it] = hsy_to_rgb(hsy);
+        }
     }
     
     return colors;
@@ -546,7 +556,7 @@ debug__check_hsy :: inline (hsy: Color_HSY) {
     engine_check(is_norm_float(hsy.alpha), level=.HIGH);
 }
 
-#scope_module
+#scope_file
 
 ONE_THIRD :: 1.0 / 3.0;
 ONE_SIXTH :: 1.0 / 6.0;
