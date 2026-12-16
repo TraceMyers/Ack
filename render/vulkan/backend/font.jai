@@ -1,13 +1,8 @@
-Render_Text :: struct {
-    fonts: Table(string, *Font);
-    allocator: Allocator;
-}
-
-init_render_text :: () -> bool {
+init_fonts :: () -> bool {
     engine_log("copying fonts from engine", flags=.VERBOSE_ONLY);
 
-    if engine.renderer.text.allocator.proc == null {
-        engine.renderer.text.allocator = context.allocator;
+    if engine.renderer.fonts_allocator.proc == null {
+        engine.renderer.fonts_allocator = context.allocator;
     }
 
     irt_try :: #bake_arguments engine_run_or_return_failure(flags=.VERBOSE_ONLY);
@@ -26,7 +21,8 @@ init_render_text :: () -> bool {
 // of memory ranges, so it is largely redundant. if the error you get back seems odd,
 // try failing or warning on the whole-file checksum, and that will probably tell you if the error
 // is due to file corruption.
-load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, whole_file_checksum_error_response := Error_Response.IGNORE, table_checksum_error_response := Error_Response.FAIL) -> bool {
+// the glyphs' outlines go in outlines.
+load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, outlines: *Glyph_Outlines, whole_file_checksum_error_response := Error_Response.IGNORE, table_checksum_error_response := Error_Response.FAIL) -> bool {
     auto_release_temp();
 
     font.path = copy_string(fonts_relative_path);
@@ -106,7 +102,7 @@ load_truetype_font_impl :: (font: *Font, fonts_relative_path: string, whole_file
         }
     }
 
-    loading_font := Loading_Font.{file_data=font_data, font=font, type=font_type};
+    loading_font := Loading_Font.{file_data=font_data, font=font, outlines=outlines, type=font_type};
 
     // ttf format goes 1. file header, 2. table directory entries, 3. table data.
     // each directory entry corresponds to a table within the table data section.
@@ -248,6 +244,7 @@ find_table :: (lf: *Loading_Font, tag: string) -> *Table_Directory_Entry {
 Loading_Font :: struct {
     file_data: string;
     using font: *Font;
+    outlines: *Glyph_Outlines;
     table_directory: []Table_Directory_Entry;
     type: Font_Type;
     header: Font_Header;
@@ -850,9 +847,22 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
         RESERVED;
     }
 
+    // code points that share a glyph share its outline
+    outline_by_glyph_index: Table(u16, s32);
+    defer deinit(*outline_by_glyph_index);
+
     for *glyph, code_point: lf.font.code_point_to_glyph {
+        auto_release_temp();
+
         glyph_index := glyph.index;
         ttf_try(glyph_index >= 0 && glyph_index < lf.profile.num_glyphs);
+
+        outline, newly_added := find_or_add(*outline_by_glyph_index, glyph_index);
+        if !newly_added {
+            glyph.outline = outline.*;
+            continue;
+        }
+        outline.* = -1;
 
         glyph_data_size := lf.glyph_offsets[glyph_index+1] - lf.glyph_offsets[glyph_index];
         if glyph_data_size == 0 {
@@ -866,25 +876,15 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
 
         number_of_contours: s16 = ---;
         ttf_try(read(*s, *number_of_contours));
-        ttf_try(read(lf, *s, .FWORD, *glyph.x_min)); // lower left
-        ttf_try(read(lf, *s, .FWORD, *glyph.y_min));
-        ttf_try(read(lf, *s, .FWORD, *glyph.x_max)); // upper right
-        ttf_try(read(lf, *s, .FWORD, *glyph.y_max));
-
-        // flip y coords around the baseline
-        glyph.y_min *= -1.0;
-        glyph.y_max *= -1.0;
+        // skip the glyph's bounding box (x min, y min, x max, y max). the outline gets a
+        // tighter one when it's built.
+        for 1..4 {
+            bound: s16 = ---;
+            ttf_try(read(*s, *bound));
+        }
 
         if number_of_contours > 0 { // simple glyph description
-            glyph.contours_begin = xx lf.font.contours.count;
-            glyph.contours_count = xx number_of_contours;
-
-            contours_end := cast(s64) glyph.contours_begin + number_of_contours;
-            if contours_end > lf.font.contours.allocated {
-                array_reserve(*lf.font.contours, max(contours_end, lf.font.contours.allocated * 2));
-            }
-            array_resize(*lf.font.contours, contours_end);
-            glyph_contours := array_view(lf.font.contours, glyph.contours_begin, number_of_contours);
+            glyph_contours := make_static_array(u16, number_of_contours,, temp);
             ttf_try(read_array_data(*s, *glyph_contours, glyph_contours.count));
 
             instruction_length: u16 = ---;
@@ -904,15 +904,7 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
             point_count := glyph_contours[glyph_contours.count-1] + 1;
             ttf_try(point_count > 0);
 
-            glyph.points_begin = xx lf.font.points.count;
-            glyph.points_count = point_count;
-
-            points_end := cast(s64) glyph.points_begin + point_count;
-            if points_end > lf.font.points.allocated {
-                array_reserve(*lf.font.points, max(points_end, lf.font.points.allocated * 2));
-            }
-            array_resize(*lf.font.points, points_end);
-            glyph_points := array_view(lf.font.points, glyph.points_begin, point_count);
+            glyph_points := make_static_array(Glyph_Point, point_count,, temp);
 
             all_flags := make_static_array(Glyph_Coord_Flags, point_count,, temp);
             point_index: int;
@@ -990,6 +982,9 @@ read_ttf_table_glyf :: (table_data: []u8, lf: *Loading_Font) -> bool {
             if all_flags[0] & .OVERLAP_SIMPLE {
 
             }
+
+            outline.* = add_glyph_outline(lf.outlines, glyph_contours, glyph_points);
+            glyph.outline = outline.*;
             
         } else if number_of_contours == 0 {
             // according to ms docs, no more info is needed from glyf table
@@ -1569,22 +1564,3 @@ validate_table_checksum :: (lf: *Loading_Font, table: Table_Directory_Entry) -> 
     
     return true;
 }
-
-
-// Laying out a line
-
-// Keep a pen position that starts at (x0, baseline). For each character:
-
-// 1. Look up the glyph ID in cmap. If the character isn't there, use glyph 0 (.notdef).
-// 2. Draw the glyph's quad, using its bounding box relative to the pen.
-// 3. Move the pen right by the glyph's advance width.
-// 4. Add the kerning value between this glyph and the next one.
-
-// The quad (in y-down screen space) is:
-
-// left   = penX + xMin * scale
-// top    = baselineY - yMax * scale
-// width  = (xMax - xMin) * scale
-// height = (yMax - yMin) * scale
-
-// Put the quad's position and its advance in separate variables. The bounding box only decides where the quad sits. The advance alone moves the pen, and it is usually wider than the box because it includes side spacing. In TrueType, xMin normally equals lsb, so you can ignore lsb and just use the bounding box.

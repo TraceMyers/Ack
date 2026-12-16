@@ -156,6 +156,8 @@ layout(push_constant, scalar) uniform Push_Constants { // max 128
     Materials_Ref materials;            // 40
     Line_Vertices_Ref line_vertices;    // 48
     Quad_Vertices_Ref quad_vertices;    // 56
+    uint64_t glyph_font;                // 64, a Glyph_Font_Ref (see slug.glsl)
+    uint64_t glyph_frame;               // 72, a Glyph_Frame_Ref
 } pc;
 
 #define frame (pc.frame.data)

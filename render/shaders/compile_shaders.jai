@@ -67,7 +67,7 @@
                 assert(success);
                 print(*shader_text_rebuilder, "\n%\n", lines_to_paste);
             } else {
-                print(*shader_text_rebuilder, tprint("%\n", it));
+                print(*shader_text_rebuilder, "%\n", it);
             }
         }
 

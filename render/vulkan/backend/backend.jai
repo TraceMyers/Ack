@@ -48,9 +48,11 @@ Deferred_Destroy :: struct {
     type: enum u8 {
         DESCRIPTOR_POOL;
         TEXTURE_SLOT;
+        BUFFER;
     };
     descriptor_pool: VkDescriptorPool;
     texture_slot: s32;
+    buffer: GPU_Buffer;
 }
 
 defer_destroy :: (item: Deferred_Destroy) {
@@ -72,6 +74,8 @@ process_deferred_destroys :: () {
             vkDestroyDescriptorPool(logical_device.obj, it.descriptor_pool, null);
         case .TEXTURE_SLOT;
             array_add(*textures.free_slots, it.texture_slot);
+        case .BUFFER;
+            destroy_gpu_buffer(*it.buffer);
         }
         remove it;
     }

@@ -270,6 +270,7 @@ ENGINE_TESTS :: Engine_Test.[
     {"json_test",                      json_test},
     {"serialize_test",                 serialize_test},
     {"string_test",                    string_test},
+    {"slug_test",                      slug_test},
 ];
 
 // -----------------------------------------------------------------------------------------------

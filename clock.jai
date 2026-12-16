@@ -197,7 +197,7 @@ wait_inaccurate :: inline (wait_ms: float64) -> time_spent_ms: float64, end_time
     // }
 }
 
-smoothed_unscaled_delta_time :: (clock: Loop_Clock) -> float32 {
+smoothed_and_unscaled_delta_time :: (clock: Loop_Clock) -> float32 {
     delta_times := make_array(*clock.unscaled_delta_times);
 
     sum: float64;

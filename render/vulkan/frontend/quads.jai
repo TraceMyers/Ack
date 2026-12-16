@@ -13,19 +13,26 @@ Quad_Vertex :: struct {
 prepare_quad_draws :: (frame: *GPU_Frame) -> vertices: GPU_Buffer, batches: []Quad_Batch {
     using engine.renderer;
 
-    if draws.quads.count == 0 {
+    if draws.quad_batches.count == 0 {
         return {}, .[];
     }
-    engine_check(draws.quad_batches.count > 0);
 
-    for 0..draws.quad_batches.count-1 {
-        batch := *draws.quad_batches[it];
-        if it != draws.quad_batches.count-1 {
-            next := *draws.quad_batches[it+1];
-            batch.vertex_count = xx max(next.first_vertex - batch.first_vertex, 0);
+    // a batch ends where the next batch drawing from the same vertices begins. FONT batches draw
+    // glyph instances, the rest draw quad vertices.
+    next_quad_vertex  := draws.quads.count;
+    next_glyph_vertex := draws.glyphs.count * 6;
+    for < *batch : draws.quad_batches {
+        if batch.mode == .FONT {
+            batch.vertex_count = xx (next_glyph_vertex - batch.first_vertex);
+            next_glyph_vertex  = batch.first_vertex;
         } else {
-            batch.vertex_count = xx max(draws.quads.count - batch.first_vertex, 0);
+            batch.vertex_count = xx (next_quad_vertex - batch.first_vertex);
+            next_quad_vertex   = batch.first_vertex;
         }
+    }
+
+    if draws.quads.count == 0 {
+        return {}, draws.quad_batches;
     }
 
     size := draws.quads.count * size_of(Quad_Vertex);

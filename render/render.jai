@@ -152,7 +152,7 @@ HERE,
     cr_try(maybe_copy_files_to_project(engine.project_info.shaders_path, "render/shaders", "copying shaders to project", .RENDER));
     cr_try(compile_shaders_if_called_for());
     cr_try(backend_create_renderer());
-    cr_try(init_render_text()); 
+    cr_try(init_fonts()); 
     
     render_log("renderer creation success");
     return true;
@@ -297,7 +297,7 @@ compile_shader :: (header_text: string, shader: Shader_Compile_Info) -> bool {
             render_check(success);
             print(*shader_text_rebuilder, "\n%\n", lines_to_paste);
         } else {
-            print(*shader_text_rebuilder, tprint("%\n", it));
+            print(*shader_text_rebuilder, "%\n", it);
         }
     }
 
@@ -341,7 +341,8 @@ Renderer_Backend_Base :: struct {
     materials:     Pool(Material);
     meshes:        Managed_Meshes;
 
-    text: Render_Text;
+    fonts: Table(string, *Font);
+    fonts_allocator: Allocator;
 }
 
 NANOSECONDS_PER_SECOND      :: 1_000_000_000;

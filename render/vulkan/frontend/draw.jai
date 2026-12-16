@@ -9,16 +9,21 @@ Quad_Draw_Mode :: enum s32 {
     FONT;
 }
 
+// FONT batches draw glyphs, 6 vertices per glyph instance. the others draw from quads.
 Quad_Batch :: struct {
     mode: Quad_Draw_Mode;
     first_vertex: s32;
     vertex_count: s32;
+    // FONT batches only: the address of the font's gpu buffer. kept instead of the font, which can be
+    // unloaded before the frame renders. its buffer can't be destroyed until the frame is done.
+    glyph_font: VkDeviceAddress;
 }
 
 Frame_Draws :: struct {
     lines:         [..]Line_Draw;
     timed_lines:   [..]Timed_Line_Draw;
     quads:         [..]Quad_Vertex;
+    glyphs:        [..]Glyph_Instance;
     quad_batches:  [..]Quad_Batch;
 }
 
@@ -374,6 +379,7 @@ reset_frame_draws :: () {
     using engine.renderer;
     array_reset_keeping_memory(*draws.lines);
     array_reset_keeping_memory(*draws.quads);
+    array_reset_keeping_memory(*draws.glyphs);
     array_reset_keeping_memory(*draws.quad_batches);
     for *draws.timed_lines {
         it.time_remaining -= unscaled_delta_time;
@@ -423,9 +429,12 @@ draw_quad_2d_body :: (upper_left: Vector2, lower_right: Vector2, rounding_factor
     return,macro_constant generated_scope;
 }
 
-set_quad_draw_mode :: inline (mode: Quad_Draw_Mode) {
+set_quad_draw_mode :: inline (mode: Quad_Draw_Mode, glyph_font: VkDeviceAddress = 0) {
     using engine.renderer;
-    if draws.quad_batches.count == 0 || draws.quad_batches[draws.quad_batches.count-1].mode != mode {
-        array_add(*draws.quad_batches, {mode, xx draws.quads.count, 0});
+    if draws.quad_batches.count > 0 {
+        last := draws.quad_batches[draws.quad_batches.count-1];
+        if last.mode == mode && last.glyph_font == glyph_font return;
     }
+    first_vertex := ifx mode == .FONT then draws.glyphs.count * 6 else draws.quads.count;
+    array_add(*draws.quad_batches, .{mode = mode, first_vertex = xx first_vertex, glyph_font = glyph_font});
 }

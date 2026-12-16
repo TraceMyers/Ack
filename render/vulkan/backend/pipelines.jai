@@ -7,6 +7,7 @@ Graphics_Pipeline :: enum {
     DEPTH_VISUALIZATION;
     COLOR_QUAD;
     TEXTURE_QUAD;
+    GLYPH;
 }
 
 GRAPHICS_PIPELINE_COUNT :: #run enum_highest_value(Graphics_Pipeline) + 1;
@@ -21,6 +22,8 @@ Push_Constants :: struct {
     materials:     VkDeviceAddress; // *[]GPU_Material
     line_vertices: VkDeviceAddress; // *[]Line_Vertex
     quad_vertices: VkDeviceAddress; // *[]Quad_Vertex;
+    glyph_font:    VkDeviceAddress; // *Glyph_Font_Header of the font being drawn. changes per glyph batch.
+    glyph_frame:   VkDeviceAddress; // *Glyph_Frame_Header, followed by the frame's glyph instances
 }
 
 #run assert(size_of(Push_Constants) <= 128, "vulkan only guarantees 128 bytes of push constants");
@@ -64,7 +67,10 @@ create_pipelines :: () -> bool {
     pipelines[Graphics_Pipeline.TEXTURE_QUAD] =
         build_pipeline("tex quad", "rounded_color_quad_vert", "rounded_tex_quad_frag", blend=true, depth_test=false);
 
-    for pipeline : Graphics_Pipeline.[.OPAQUE_STATIC_MESH, .OPAQUE_SKELETAL_MESH, .OPAQUE_LINE, .COLOR_QUAD] {
+    pipelines[Graphics_Pipeline.GLYPH] =
+        build_pipeline("glyph", "slug_vert", "slug_frag", blend=true, depth_test=false);
+
+    for pipeline : Graphics_Pipeline.[.OPAQUE_STATIC_MESH, .OPAQUE_SKELETAL_MESH, .OPAQUE_LINE, .COLOR_QUAD, .GLYPH] {
         if pipelines[pipeline] == null return false;
     }
 

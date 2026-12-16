@@ -46,6 +46,7 @@ render_frame :: () -> bool {
     mesh_draws := prepare_mesh_draws(frame);
     line_draws := prepare_line_draws(frame);
     quad_vertices, quad_batches := prepare_quad_draws(frame);
+    glyph_frame := prepare_glyph_draws(frame, .{xx extent.width, xx extent.height});
 
     cmd := frame.command_buffer;
     vkResetCommandBuffer(cmd, 0);
@@ -109,6 +110,9 @@ render_frame :: () -> bool {
     }
     if quad_vertices.allocator.proc != null {
         constants.quad_vertices = gpu_address(quad_vertices);
+    }
+    if glyph_frame.allocator.proc != null {
+        constants.glyph_frame = gpu_address(glyph_frame);
     }
 
     // each layer after the first one drawn starts with a clear depth buffer, so it draws over
@@ -265,13 +269,16 @@ draw_quad_batches :: (cmd: VkCommandBuffer, batches: []Quad_Batch, constants: *P
     }
 
     for batch : batches {
+        if batch.vertex_count == 0 continue;
+
         if #complete batch.mode == {
         case .COLOR;
             vkCmdBindPipeline(cmd, .GRAPHICS, pipelines[Graphics_Pipeline.COLOR_QUAD]);
         case .TEXTURE;
             vkCmdBindPipeline(cmd, .GRAPHICS, pipelines[Graphics_Pipeline.TEXTURE_QUAD]);
         case .FONT;
-            engine_error("font quad drawing not yet supported");
+            vkCmdBindPipeline(cmd, .GRAPHICS, pipelines[Graphics_Pipeline.GLYPH]);
+            constants.glyph_font = batch.glyph_font;
         case .NONE;
             engine_error("NONE quad type invalid!");
         }
