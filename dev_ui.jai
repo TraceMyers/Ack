@@ -40,10 +40,10 @@ dev_ui_draw_performance :: () {
 
     line_1 := print_aligned_float_text(       "fps %   ", "", 1000/dt);
     line_2 := print_aligned_float_text("frame time % ms", "", dt);
-    line_3, line_4, line_5   := print_system_update_times("input",   engine.settings.input_update);
-    line_6, line_7, line_8   := print_system_update_times("physics", engine.settings.physics_update);
+    line_3, line_4, line_5 := print_system_update_times("input",   engine.settings.input_update);
+    line_6, line_7, line_8 := print_system_update_times("physics", engine.settings.physics_update);
     line_9, line_10, line_11 := print_system_update_times("render",  engine.settings.render_update);
-    line_9, line_10, line_11 := print_system_update_times("clock",   engine.settings.clock_update);
+    line_12, line_13, line_14 := print_system_update_times("clock",   engine.settings.clock_update);
 
     buffer_text(*cursor, line_1, true);
     buffer_text(*cursor, line_2, true);
@@ -55,7 +55,10 @@ dev_ui_draw_performance :: () {
     buffer_text(*cursor, line_8, true);
     buffer_text(*cursor, line_9, true);
     buffer_text(*cursor, line_10, true);
-    text_size := buffer_text(*cursor, line_11);
+    buffer_text(*cursor, line_11, true);
+    buffer_text(*cursor, line_12, true);
+    buffer_text(*cursor, line_13, true);
+    text_size := buffer_text(*cursor, line_14);
 
     scope_push_ui_style("rect.color", COLOR4F_SKY_BLUE);
     scope_push_ui_style("rect.rounding", ROUNDING);
