@@ -21,28 +21,28 @@ dev_ui_draw_performance :: () {
 
     dt := smoothed_and_unscaled_delta_time(engine.clock) * 1000;
 
-    print_aligned_float_text :: (fmt: string, value: float) -> string {
+    print_aligned_float_text :: (fmt: string, name: string, value: float) -> string {
         value_text := tprint("%", FormatFloat.{value=value, trailing_width=1, zero_removal=.NO});
         value_text  = float_text_center_align(value_text, 5, 7);
-        return tprint(fmt, value_text);
+        if name.count > 0 {
+            return tprint(fmt, name, value_text);
+        } else {
+            return tprint(fmt, value_text);
+        }
     }
 
-    print_system_update_times :: ($system_name: string) -> string, string, string {
-        #insert -> string {
-            builder: String_Builder;
-            print(*builder, "line_1 := print_aligned_float_text(\"pre %  \%ms\", engine.settings.%_update.pre_update_time * 1000);\n", system_name, system_name);
-            print(*builder, "line_2 := print_aligned_float_text(\"%  \%ms\", engine.settings.%_update.update_time * 1000);\n", system_name, system_name);
-            print(*builder, "line_3 := print_aligned_float_text(\"post %  \%ms\", engine.settings.%_update.post_update_time * 1000);\n", system_name, system_name);
-            return builder_to_string(*builder);
-        }
+    print_system_update_times :: (name: string, update: Game_System_Update) -> string, string, string {
+        line_1 := print_aligned_float_text( "pre %  %ms", name, update.pre_update_time * 1000);
+        line_2 := print_aligned_float_text(     "%  %ms", name, update.update_time * 1000);
+        line_3 := print_aligned_float_text("post %  %ms", name, update.post_update_time * 1000);
         return line_1, line_2, line_3;
     }
 
-    line_1 := print_aligned_float_text("       fps  %  ", 1000/dt);
-    line_2 := print_aligned_float_text("frame time  %ms", dt);
-    line_3, line_4, line_5   := print_system_update_times("input");
-    line_6, line_7, line_8   := print_system_update_times("physics");
-    line_9, line_10, line_11 := print_system_update_times("render");
+    line_1 := print_aligned_float_text("       fps  %  ", "", 1000/dt);
+    line_2 := print_aligned_float_text("frame time  %ms", "", dt);
+    line_3, line_4, line_5   := print_system_update_times("input",   engine.settings.input_update);
+    line_6, line_7, line_8   := print_system_update_times("physics", engine.settings.physics_update);
+    line_9, line_10, line_11 := print_system_update_times("render",  engine.settings.render_update);
 
     buffer_text(*cursor, line_1, true);
     buffer_text(*cursor, line_2, true);
