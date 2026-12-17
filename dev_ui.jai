@@ -43,6 +43,7 @@ dev_ui_draw_performance :: () {
     line_3, line_4, line_5   := print_system_update_times("input",   engine.settings.input_update);
     line_6, line_7, line_8   := print_system_update_times("physics", engine.settings.physics_update);
     line_9, line_10, line_11 := print_system_update_times("render",  engine.settings.render_update);
+    line_9, line_10, line_11 := print_system_update_times("clock",   engine.settings.clock_update);
 
     buffer_text(*cursor, line_1, true);
     buffer_text(*cursor, line_2, true);
