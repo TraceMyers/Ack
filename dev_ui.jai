@@ -38,7 +38,7 @@ dev_ui_draw_performance :: () {
         return line_1, line_2, line_3;
     }
 
-    line_1 := print_aligned_float_text("       fps  %  ", "", 1000/dt);
+    line_1 := print_aligned_float_text(       "fps  %  ", "", 1000/dt);
     line_2 := print_aligned_float_text("frame time  %ms", "", dt);
     line_3, line_4, line_5   := print_system_update_times("input",   engine.settings.input_update);
     line_6, line_7, line_8   := print_system_update_times("physics", engine.settings.physics_update);
