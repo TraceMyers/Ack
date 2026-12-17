@@ -84,31 +84,50 @@ draw_quad_2d :: (upper_left: Vector2, lower_right: Vector2, texture: Texture, ti
     array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, {1,1}, tint, rounding, slot, 0, 0});
 }
 
-draw_quad_2d :: (a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color4f) {
+draw_quad_2d :: inline (a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color4f) {
+    using engine.renderer;
+    draw_quad_2d(a, b, c, d, color, color, color, color);
+}
+
+draw_quad_2d :: (a: Vector2, b: Vector2, c: Vector2, d: Vector2, color_a: Color4f, color_b: Color4f, color_c: Color4f, color_d: Color4f, rounding_factor := 0.0, size_dependent_rounding := true) {
     using engine.renderer;
 
     set_quad_draw_mode(.COLOR);
 
+    REFERENCE_CORNER_RADIUS :: 48.0; // todo: resolution dependent?
+    REFERENCE_MIN_DIMENSION :: 1000.0;
+
+    uv_ul := Vector2.{};
+    uv_lr := d - a;
+    uv_ur := b - a;
+    uv_ll := c - a;
+    min_dim := min(uv_lr.x, uv_lr.y);
+
+    rounding: float = ---;
+
+    if size_dependent_rounding {
+        size_factor := min_dim * (1.0 / REFERENCE_MIN_DIMENSION);
+        // haven't investigated why, but having rounding decrease by half the relative size delta
+        // looks best to my eyes. 
+        rounding = 0.5 * (1 + size_factor) * rounding_factor * REFERENCE_CORNER_RADIUS;
+    } else {
+        rounding = rounding_factor * REFERENCE_CORNER_RADIUS;
+    }
+
     inv_viewport := Vector2.{1,1} / get_window_viewport();
 
-    ndc_ul := ndc(a, inv_viewport);
-    ndc_ur := ndc(b, inv_viewport);
-    ndc_lr := ndc(c, inv_viewport);
-    ndc_ll := ndc(d, inv_viewport);
+    ndc_a := ndc(a, inv_viewport);
+    ndc_b := ndc(b, inv_viewport);
+    ndc_c := ndc(c, inv_viewport);
+    ndc_d := ndc(d, inv_viewport);
 
-    // fake uv's because it doesn't matter for non-rounded color quads.
-    // fake size to satisfy (no) rounding logic in fragment shader. rounding logic also affects 
-    // opacity (edge transitions), so this keeps the opacity as desired.
-    uv   := Vector2.{1.0, 1.0};
-    size := Vector2.{2.0, 2.0};
-
-    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv, size, {}, color, 0, 0, 0, 0});
-    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv, size, {}, color, 0, 0, 0, 0});
-    array_add(*draws.quads, Quad_Vertex.{ndc_ll, uv, size, {}, color, 0, 0, 0, 0});
-
-    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv, size, {}, color, 0, 0, 0, 0});
-    array_add(*draws.quads, Quad_Vertex.{ndc_ur, uv, size, {}, color, 0, 0, 0, 0});
-    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv, size, {}, color, 0, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_a, uv_ul, uv_lr, {0,0}, color_a, rounding, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_d, uv_lr, uv_lr, {1,1}, color_d, rounding, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_c, uv_ll, uv_lr, {0,1}, color_c, rounding, 0, 0, 0});
+                                                             
+    array_add(*draws.quads, Quad_Vertex.{ndc_a, uv_ul, uv_lr, {0,0}, color_a, rounding, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_b, uv_ur, uv_lr, {1,0}, color_b, rounding, 0, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_d, uv_lr, uv_lr, {1,1}, color_d, rounding, 0, 0, 0});   
 }
 
 draw_line_2d :: (begin: Vector2, end: Vector2, color: Color4f, width := 1.0) {

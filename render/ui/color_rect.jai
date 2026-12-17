@@ -14,8 +14,13 @@ push_ui_rect :: (_anchor: Vector2, _pivot: Vector2, dims: Rect_Vector, offset: V
                 continue;
             }
             rect := engine.renderer.ui.rect_stack[base + it];
-            lower_right := rect.upper_left + rect.dimensions;
-            draw_quad_2d(rect.upper_left, lower_right, dynamic_rect_stack[it].draw_style.color, dynamic_rect_stack[it].draw_style.rounding);
+            entry := *dynamic_rect_stack[it];
+            if entry.draw_style.multi_color {
+                draw_quad_2d(rect.upper_left, rect.upper_left + Vector2.{x=rect.dimensions.x}, rect.upper_left + Vector2.{y=rect.dimensions.y}, rect.upper_left + rect.dimensions, entry.draw_style.color_a, entry.draw_style.color_b, entry.draw_style.color_c, entry.draw_style.color_d, entry.draw_style.rounding);
+            } else {
+                lower_right := rect.upper_left + rect.dimensions;
+                draw_quad_2d(rect.upper_left, lower_right, entry.draw_style.color, entry[it].draw_style.rounding);
+            }
         }
         dynamic_rect_stack.count = 0;
 
@@ -28,7 +33,11 @@ push_ui_rect :: (_anchor: Vector2, _pivot: Vector2, dims: Rect_Vector, offset: V
     if style.rect.texture.buffer_index != -1 {
         draw_quad_2d(rect.upper_left, lower_right, style.rect.texture, style.rect.color, style.rect.rounding);
     } else {
-        draw_quad_2d(rect.upper_left, lower_right, style.rect.color, style.rect.rounding);
+        if style.rect.multi_color {
+            draw_quad_2d(rect.upper_left, rect.upper_left + Vector2.{x=rect.dimensions.x}, rect.upper_left + Vector2.{y=rect.dimensions.y}, rect.upper_left + rect.dimensions, style.rect.color_a, style.rect.color_b, style.rect.color_c, style.rect.color_d, style.rect.rounding);
+        } else {
+            draw_quad_2d(rect.upper_left, lower_right, style.rect.color, style.rect.rounding);
+        }
     }
 
     return rect;

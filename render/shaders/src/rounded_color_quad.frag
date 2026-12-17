@@ -10,7 +10,7 @@ layout(location=7) in flat int in_index3;
 layout(location=0) out vec4 out_color;
 
 void main() {
-    vec2 pos  = in_uv1; // pixels from the rect's upper left
+    vec2 pos  = in_uv1; // pixel distance from the rect's upper left
     vec2 size = in_uv2; // rect size in pixels
 
     float radius = min(in_rounding, 0.5 * min(size.x, size.y));

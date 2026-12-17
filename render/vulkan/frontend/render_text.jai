@@ -3,7 +3,7 @@ Text_Justify :: enum { LEFT; CENTER; RIGHT; }
 Text_Cursor :: struct {
     font: *Font;
     using pen: Vector2;
-    home: float;
+    home: Vector2;
     leading: float;
     pixels_per_em := 16.0 * (96.0 / 72.0); // 16 pt size if dpi is default 96
     max_width := FLOAT32_MAX;
@@ -11,16 +11,22 @@ Text_Cursor :: struct {
     justify: Text_Justify;
     max_draw_index := S32_MAX;
 
-    // cleared at the top of every draw_text_with_cursor() call
-    using transient: struct {
+    // internally set stuff
+    using internally_set: struct {
         glyphs: *[..]Glyph_Instance;
         draw_count_at_justify: int;
         glyphs_since_space: int;
         prev_kerning: float;
         prev_advance: float;
-        advances_since_space: float;
-        farthest_from_home: float;
+        advances_since_space: float = -FLOAT32_MAX;
+        farthest_from_home: Vector2;
     }
+}
+
+move_pen :: (cursor: *Text_Cursor, location: Vector2) {
+    cursor.pen = location;
+    cursor.home = location;
+    cursor.internally_set = {};
 }
 
 // font units / units per em -> ems (normalized coords relative to em box, which is traditionally a box that contains every glyph + some padding, but in digital fonts, glyphs may travel outside of the em.) 
@@ -37,18 +43,17 @@ points_to_pixels_per_em :: (point_size: float) -> float {
 // convenient short name for draw_text_with_cursor
 draw_text :: draw_text_with_cursor;
 
-draw_text_with_cursor :: (cursor: *Text_Cursor, text: string, go_to_next_line := false, prepare_only := false) {
-    cursor.transient = {};
+draw_text_with_cursor :: (cursor: *Text_Cursor, text: string, go_to_next_line := false, prepare_only := false) -> text_size: Vector2 {
 
     if prepare_only {
+        engine_check(cursor.glyphs == null || cursor.glyphs == *engine.renderer.draws.buffered_glyphs);
         cursor.glyphs = *engine.renderer.draws.buffered_glyphs;
-        engine_check(engine.renderer.draws.buffered_font == null);
         engine.renderer.draws.buffered_font = cursor.font;
     } else {
         cursor.glyphs = *engine.renderer.draws.glyphs;
     }
 
-    cursor.draw_count_at_justify = cursor.glyphs.count;
+    // cursor.draw_count_at_justify = cursor.glyphs.count;
 
     draw_text(cursor.font, *cursor.pen, cursor.pixels_per_em, cursor.color, text, wrap, cursor, prepare_only);
     justify_text(cursor);
@@ -58,6 +63,8 @@ draw_text_with_cursor :: (cursor: *Text_Cursor, text: string, go_to_next_line :=
     } else {
         mark_distance_from_home(cursor);
     }
+
+    return Vector2.{cursor.farthest_from_home.x, cursor.farthest_from_home.y + cursor.font.vertical_advance * cursor.pixels_per_em};
 }
 
 // use this in coordination with draw_buffered_text for the workflow of
@@ -151,7 +158,7 @@ justify_text :: (cursor: *Text_Cursor) {
     if cursor.justify != .LEFT {
         draw_count_diff  := cursor.glyphs.count - cursor.draw_count_at_justify;
         if draw_count_diff > 0 {
-            x_diff := cursor.pen.x - cursor.home;
+            x_diff := cursor.pen.x - cursor.home.x;
             if cursor.justify == .CENTER {
                 x_diff *= 0.5;
             }
@@ -165,15 +172,23 @@ justify_text :: (cursor: *Text_Cursor) {
 
 next_line :: inline (cursor: *Text_Cursor) {
     mark_distance_from_home(cursor);
-    cursor.x = cursor.home;
+    cursor.x = cursor.home.x;
     cursor.y += (cursor.font.vertical_advance + cursor.leading) * cursor.pixels_per_em;
+    cursor.prev_kerning = 0;
+    cursor.prev_advance = 0;
+    // glyphs_since_space only has meaning per-line.
+    cursor.glyphs_since_space = 0;
+    // advances_since_space is set to a very negative number so that a space (" ")
+    // will later have to be hit, setting advances_sine_space to zero, before the sum
+    // becomes positive.
+    cursor.advances_since_space = -FLOAT32_MAX;
 }
 
 #scope_file
 
 mark_distance_from_home :: (cursor: *Text_Cursor) {
-    x_diff := cursor.pen.x - cursor.home;
-    cursor.farthest_from_home = max(cursor.farthest_from_home, x_diff);
+    diff := cursor.pen - cursor.home;
+    cursor.farthest_from_home = max(cursor.farthest_from_home, diff);
 }
 
 wrap :: (cur_code_point: u32, prev: *Glyph, cur: *Glyph, kerning: float, next_position: *int, cursor_ptr: *void) -> Pre_Draw_Glyph_Flags {
@@ -197,7 +212,7 @@ wrap :: (cur_code_point: u32, prev: *Glyph, cur: *Glyph, kerning: float, next_po
         flags |= .SKIP_DRAW;
     }
 
-    cur_x_diff   := cursor.pen.x - cursor.home;
+    cur_x_diff   := cursor.pen.x - cursor.home.x;
     add_x_diff   := (kerning + cur.advance) * cursor.pixels_per_em;
     
     // if the pen is about to advance off the desk
@@ -213,13 +228,6 @@ wrap :: (cur_code_point: u32, prev: *Glyph, cur: *Glyph, kerning: float, next_po
 
         justify_text(cursor);
         next_line(cursor);
-
-        // glyphs_since_space only has meaning per-line.
-        cursor.glyphs_since_space = 0;
-        // advances_since_space is set to a very negative number so that a space (" ")
-        // will later have to be hit, setting advances_sine_space to zero, before the sum
-        // becomes positive.
-        cursor.advances_since_space = -FLOAT32_MAX;
     }
 
     cursor.prev_kerning = kerning;

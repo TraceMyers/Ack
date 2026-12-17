@@ -9,6 +9,7 @@ init_fonts :: () -> bool {
 
     irt_try(file_exists(engine.project_info.fonts_path));
     irt_try(maybe_copy_files_to_project(engine.project_info.fonts_path, "additional_materials/fonts", "copying fonts into project"));
+    engine.renderer.ui.dev_ui_font = load_font("Space_Mono/SpaceMono-Regular.ttf");
 
     return true;
 }

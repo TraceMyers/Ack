@@ -6,7 +6,12 @@ Rect_UI_Style :: struct {
     color: Color4f = COLOR4F_WHITE;
     rounding: float;
     padding: [4]float;
-    texture: Texture;
+    texture: Texture; // if using upper left & lower right:
+    color_a: Color4f; // upper left
+    color_b: Color4f; // upper right
+    color_c: Color4f; // lower left
+    color_d: Color4f; // lower right
+    multi_color: bool;
 }
 
 UI_Style :: struct {
@@ -24,6 +29,9 @@ UI :: struct {
     dynamic_rect_stack: [..]Dynamic_Rect_Args;
     style: UI_Style;
     style_memories: [..]UI_Style_Memory;
+    dev_ui_font: *Font;
+    dev_ui_font_pt := 12.0;
+    dev_ui_leading := -0.2;
 }
 
 scope_push_ui_style :: ($path: string, value: $T, caller := #scope_caller) #expand {

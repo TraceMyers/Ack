@@ -148,12 +148,12 @@ game_engine_loop :: () {
         reset_temporary_storage();
         flip_ui();
 
-        update_game_system(engine.settings.input_update);
+        update_game_system(*engine.settings.input_update);
         // if the window is already closed, then we need to quit right away
         if engine.settings.quit then break;
-        update_game_system(engine.settings.physics_update);
-        update_game_system(engine.settings.render_update);
-        update_game_system(engine.settings.clock_update);
+        update_game_system(*engine.settings.physics_update);
+        update_game_system(*engine.settings.render_update);
+        update_game_system(*engine.settings.clock_update);
 
         if engine.settings.auto_destroy_entities {
             execute_destroy_entities();
@@ -237,12 +237,22 @@ Game_System_Update :: struct {
     pre_update: ();
     update: ();
     post_update: ();
+
+    pre_update_time: float32;
+    update_time: float32;
+    post_update_time: float32;
 }
 
-update_game_system :: (system: Game_System_Update) {
-    if system.pre_update  != null then system.pre_update();
-    if system.update      != null then system.update();
-    if system.post_update != null then system.post_update();
+update_game_system :: (using system: *Game_System_Update) {
+    if pre_update != null {
+        system.pre_update_time  = xx time_taken(pre_update());
+    }
+    if update != null {
+        system.update_time      = xx time_taken(update());
+    }
+    if post_update != null {
+        system.post_update_time = xx time_taken(post_update());
+    }
 }
 
 update_clock :: () {
@@ -314,6 +324,8 @@ ENGINE_TESTS :: Engine_Test.[
 #load "window.jai";
 #load "clock.jai";
 #load "curves.jai";
+#load "dev_ui.jai";
+#load "profile.jai";
 
 // base imports
 #import "Basic";
