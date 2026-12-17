@@ -23,7 +23,7 @@ dev_ui_draw_performance :: () {
 
     print_aligned_float_text :: (fmt: string, name: string, value: float) -> string {
         value_text := tprint("%", FormatFloat.{value=value, trailing_width=1, zero_removal=.NO});
-        value_text  = float_text_center_align(value_text, 5, 7);
+        value_text  = float_text_center_align(value_text, 5, 6);
         if name.count > 0 {
             return tprint(fmt, name, value_text);
         } else {
@@ -32,14 +32,14 @@ dev_ui_draw_performance :: () {
     }
 
     print_system_update_times :: (name: string, update: Game_System_Update) -> string, string, string {
-        line_1 := print_aligned_float_text( "pre %  %ms", name, update.pre_update_time * 1000);
-        line_2 := print_aligned_float_text(     "%  %ms", name, update.update_time * 1000);
-        line_3 := print_aligned_float_text("post %  %ms", name, update.post_update_time * 1000);
+        line_1 := print_aligned_float_text( "pre % % ms", name, update.pre_update_time * 1000);
+        line_2 := print_aligned_float_text(     "% % ms", name, update.update_time * 1000);
+        line_3 := print_aligned_float_text("post % % ms", name, update.post_update_time * 1000);
         return line_1, line_2, line_3;
     }
 
-    line_1 := print_aligned_float_text(       "fps  %  ", "", 1000/dt);
-    line_2 := print_aligned_float_text("frame time  %ms", "", dt);
+    line_1 := print_aligned_float_text(       "fps %   ", "", 1000/dt);
+    line_2 := print_aligned_float_text("frame time % ms", "", dt);
     line_3, line_4, line_5   := print_system_update_times("input",   engine.settings.input_update);
     line_6, line_7, line_8   := print_system_update_times("physics", engine.settings.physics_update);
     line_9, line_10, line_11 := print_system_update_times("render",  engine.settings.render_update);
