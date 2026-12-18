@@ -251,6 +251,12 @@ make_quat_xy :: inline (x: Vector3, y: Vector3) -> Quaternion {
     return make_quat(x, y, z);
 }
 
+make_quat_y :: inline (y: Vector3) -> Quaternion {
+    engine_check(dot(y, {z=1}) < 1-SMALL_NUMBER, level=.HIGH);
+    x := normalize(cross(y, {z=1}));
+    return make_quat_xy(x, y);
+}
+
 rotate :: inline (orientation: Quaternion, axis: Vector3, angle: float32) -> Quaternion {
     o_copy := orientation;
     rotate(*o_copy, axis, angle);

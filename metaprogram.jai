@@ -15,7 +15,7 @@ scope_set_var :: (var: *$T, value: T, caller := #scope_caller) #expand {
     // var_ptr := #insert #run tprint("*caller.%", var_name);
     var_cache := var.*;
     var.* = value;
-    defer,scope(caller) var.*= var_cache;
+    defer,scope(caller) var.* = var_cache;
 }
 
 aligned_offset :: inline (base_offset: int, size: int, count: int, align_after: int) -> int {
@@ -47,6 +47,31 @@ code_string :: ($code: Code) -> string #expand {
     builder: String_Builder;
     assert(Program_Print.print_expression(*builder, compiler_get_nodes(code)));
     return builder_to_string(*builder);
+}
+
+Closure_One_Param :: struct {
+    proc: (Any);
+    param: Any;
+    allocator: Allocator;
+}
+
+make_closure :: (proc: (Any), param: $T) -> Closure_One_Param {
+    closure: Closure_One_Param;
+    closure.proc = proc;
+    closure.param.value_pointer = alloc(size_of(T));
+    memcpy(closure.param.value_pointer, *param, size_of(T));
+    closure.param.type = type_info(T);
+    closure.allocator = context.allocator;
+    return closure;
+}
+
+free_closure :: (closure: *Closure_One_Param) {
+    free(closure.param.value_pointer,, closure.allocator);
+    closure.* = {};
+}
+
+call :: inline (closure: Closure_One_Param) {
+    closure.proc(closure.param);
 }
 
 align_of :: inline ($T: Type) -> int {
@@ -124,7 +149,7 @@ align_of :: (info: *Type_Info, max_depth := 50, max_align := S64_MAX) -> int {
 
 run_or_return_failure :: ($proc_call: Code, do_log := false, do_log_error := true, flags: Log_Flags=0, loc := #caller_location) #expand {
     proc_name :: #run code_string(proc_call);
-    if do_log then log("calling %", proc_name, flags=flags, loc=loc);
+    if do_log then log("running %", proc_name, flags=flags, loc=loc);
     run_success := #insert proc_call;
     if !run_success {
         if do_log_error then log("% returned false", proc_name, flags=flags|.ERROR, loc=loc);
@@ -138,7 +163,7 @@ run_or_return_failure :: ($proc_call: Code, do_log := false, do_log_error := tru
 engine_run_or_return_failure :: ($code: Code, flags: Log_Flags=0, $log_proc: Engine_Log_Procedure = engine_log, $fail_log_proc: Engine_Log_Procedure = engine_error, loc := #caller_location) #expand #no_debug {
     code_str :: #run code_string(code);
     #if log_proc {
-        log_proc("calling %", code_str, flags=flags, loc=loc);
+        log_proc("running %", code_str, flags=flags, loc=loc);
     }
     run_success := #insert code;
     if !run_success {

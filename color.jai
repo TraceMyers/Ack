@@ -212,7 +212,6 @@ darken :: inline (color: $T/FLOAT_RGB_TYPES, alpha: float32) -> T {
 
 // 0.5 -> middle luminance of the hue
 set_lightness :: (hsy: *Color_HSY, lightness := 0.5) {
-    debug__check_hsy(hsy.*);
     engine_check(is_norm_float(lightness), level=.HIGH);
 
     mid_grey := get_grey_value(hue_to_rgb(hsy.hue));

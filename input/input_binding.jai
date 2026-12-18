@@ -76,18 +76,18 @@ to_gamepad_code :: inline (key_code: Key_Code) -> gamepad_code: Gamepad_Code, is
 }
 
 set_gamepad_input_binding :: (gamepad_code: Gamepad_Code, input_type: Input_Type, proc: $proc_type, entity_id := CID.{}) {
-    set_gamepad_input_binding(engine.input.active_controller, gamepad_code, input_type, proc, entity_id);
+    set_gamepad_input_binding(gamepad_code, input_type, proc, engine.input.active_controller, entity_id=entity_id);
 }
 
-set_gamepad_input_binding :: (controller_id: int, gamepad_code: Gamepad_Code, input_type: Input_Type, proc: $proc_type, entity_id := CID.{}) {
-    set_input_binding(controller_id, to_key_code(gamepad_code), input_type, proc, entity_id);
+set_gamepad_input_binding :: (gamepad_code: Gamepad_Code, input_type: Input_Type, proc: $proc_type, controller_ids: ..int, entity_id := CID.{}) {
+    bind_input(to_key_code(gamepad_code), input_type, proc, controller_ids, entity_id=entity_id);
 }
 
-set_input_binding :: (key_code: Key_Code, input_type: Input_Type, proc: $proc_type, entity_id := CID.{}) {
-    set_input_binding(engine.input.active_controller, key_code, input_type, proc, entity_id);
+bind_input :: (key_code: Key_Code, input_type: Input_Type, proc: $proc_type, entity_id := CID.{}) {
+    bind_input(key_code, input_type, proc, engine.input.active_controller, entity_id=entity_id);
 }
 
-set_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input_Type, proc: $proc_type, entity_id := CID.{}) {
+bind_input :: (key_code: Key_Code, input_type: Input_Type, proc: $proc_type, controller_ids: ..int, entity_id := CID.{}) {
     Input_Binding_Argtype :: enum u8 {
         KEY_CODE;
         INPUT_TYPE;
@@ -136,13 +136,19 @@ set_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input_
             #through;
         case .BUTTON_HELD;
             assert(argtypes.count == 3 && argtypes[0] == .KEY_CODE && argtypes[1] == .INPUT_TYPE && argtypes[2] == .ENTITY, "proc type: %, argtypes: %",  proc_type, argtypes);
-            set_input_binding_impl(controller_id, key_code, input_type, cast(button_input_binding_with_entity_proc) proc, entity_id);
+            for id : controller_ids {
+                set_input_binding_impl(id, key_code, input_type, cast(button_input_binding_with_entity_proc) proc, entity_id);
+            }
         case .AXIS_1D;
             assert(argtypes.count == 3 && argtypes[0] == .KEY_CODE && argtypes[1] == .FLOAT && argtypes[2] == .ENTITY);
-            set_input_binding_impl(controller_id, key_code, input_type, cast(axis_1d_input_binding_with_entity_proc) proc, entity_id);
+            for id : controller_ids {
+                set_input_binding_impl(id, key_code, input_type, cast(axis_1d_input_binding_with_entity_proc) proc, entity_id);
+            }
         case .AXIS_2D;           
             assert(argtypes.count == 3 && argtypes[0] == .FLOAT && argtypes[1] == .FLOAT && argtypes[2] == .ENTITY);
-            set_input_binding_impl(controller_id, key_code, input_type, cast(axis_2d_input_binding_with_entity_proc) proc, entity_id);
+            for id : controller_ids {
+                set_input_binding_impl(id, key_code, input_type, cast(axis_2d_input_binding_with_entity_proc) proc, entity_id);
+            }
         }
 
     } else {
@@ -150,7 +156,9 @@ set_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input_
         case button_input_binding_proc;  #through;
         case axis_1d_input_binding_proc; #through;
         case axis_2d_input_binding_proc;
-            set_input_binding_impl(controller_id, key_code, input_type, proc, entity_id);
+            for id : controller_ids {
+                set_input_binding_impl(id, key_code, input_type, proc, entity_id);
+            }
         case;
             assert(false, "can't bind an input to an entity without passing an entity id");
         }

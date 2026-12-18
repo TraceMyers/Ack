@@ -14,7 +14,7 @@ Log_Options :: struct {
 global_log_options: Log_Options;
 
 // read Ack_Log_Flags body below
-#assert(USER_VERBOSITY_LEVELS.count <= xx Ack_Log_Flags.NO_PROCEDURE_NAME);
+#assert(GAME_VERBOSITY_LEVELS.count <= xx Ack_Log_Flags.NO_PROCEDURE_NAME);
 
 // predefined to make it easy to bake your own log procedures (see below)
 basic_log :: #procedure_of_call log(format_string=""); 
@@ -33,7 +33,7 @@ Ack_Log_Flags :: enum_flags u32 {
     // #import "Ack!"()(USER_VERBOSITY_LEVELS=u8.[0, 1, 2]; 
     // ('default' set to normal, 'animation' set to verbose, 'entity update' set to very verbose)
     //
-    // pair with log-level verbosity ratings...
+    // pair with log callsite verbosity ratings...
     //
     // animation_log("yadda yadda", flags=.VERBOSE_ONLY);
 
@@ -73,8 +73,8 @@ Ack_Log_Source_ID :: enum u64 {
             is_engine_log = true;
         case;
             user_verbosity_id := (info.user_flags & 0xf);
-            engine_check(xx user_verbosity_id < USER_VERBOSITY_LEVELS.count, "indexing to user verbosity level %, but USER_VERBOSITY_LEVELS (in ack module params) has length %. log() being called from %.", user_verbosity_id, USER_VERBOSITY_LEVELS.count, info.location);
-            verbosity = xx USER_VERBOSITY_LEVELS[user_verbosity_id];
+            engine_check(xx user_verbosity_id < GAME_VERBOSITY_LEVELS.count, "indexing to user verbosity level %, but GAME_VERBOSITY_LEVELS (in module params) has length %. log() being called from %.", user_verbosity_id, GAME_VERBOSITY_LEVELS.count, info.location);
+            verbosity = xx GAME_VERBOSITY_LEVELS[user_verbosity_id];
         }
 
         if (info.common_flags & .VERBOSE_ONLY) != 0 {

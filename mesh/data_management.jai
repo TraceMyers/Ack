@@ -81,30 +81,91 @@ get_instanced_mesh :: (ref: Mesh_Ref) -> mesh: *Instanced_Mesh {
     return instanced;
 }
 
-// load .trm mesh from file
-load_mesh :: (path: string, set_mesh_path_on_load := true) -> Mesh_Ref {
+create_instanced_mesh :: (path: string, must_be_new := true) -> Mesh_Ref, *Instanced_Mesh, is_new: bool {
     engine_check(path.count > 0);
 
     meshes := *engine.renderer.meshes;
     ref, newly_added := find_or_add(*meshes.path_lookup_table, path);
-    engine_check((ref.generation == 0) == newly_added);
 
-    if !newly_added {
-        return ref;
+    if newly_added {
+        engine_check(ref.generation == 0);
+    } else {
+        engine_check(!must_be_new);
+        instanced := get_instanced_mesh(ref);
+        return ref, instanced, false;
     }
 
-    // doesn't seem like the option to temp allocate on-struct data is valuable
+    // doesn't seem like the option to temp allocate mesh data is valuable
     engine_check(context.allocator.proc != temp.proc);
-    auto_release_temp();
 
     inst_index := pool_borrow(*meshes.instanced_meshes);
-    instanced := *meshes.instanced_meshes[inst_index];
+    instanced  := *meshes.instanced_meshes[inst_index];
 
     ref.index      = xx inst_index;
     ref.generation = xx pool_get_item_generation(*meshes.instanced_meshes, inst_index);
 
+    instanced.mesh = {allocator = context.allocator};
+
+    return ref, instanced, true;
+}
+
+make_mesh :: (name: string, vertices: []Static_Mesh_Vertex, indices: []u32) -> Mesh_Ref {
+    engine_check(vertices.count > 0 && indices.count > 0);
+
+    ref, instanced, is_new := create_instanced_mesh(name, true);
+    if !is_new {
+        return ref;
+    }
     mesh := *instanced.mesh;
-    mesh.* = {allocator = context.allocator};
+
+    instanced.type = .STATIC;
+
+    vertices_size := size_of(Static_Mesh_Vertex) * vertices.count;
+    indices_size  := size_of(u32) * indices.count;
+    // note all elements are 8 byte aligned until last. no alignment issues.
+    // (allocations will by default be at least 8 byte aligned)
+    mesh.self_cpu_allocation = alloc_string(size_of(Mesh_Section) + vertices_size + indices_size);
+
+    mesh.sections.data = xx mesh.self_cpu_allocation.data;
+    mesh.sections.count = 1;
+
+    section := *mesh.sections[0];
+    section.* = {};
+
+    section.material.albedo_factor = darken(COLOR4F_WHITE, 0.5);
+
+    {
+        using section.vertices;
+        type = .STATIC;
+        count = xx vertices.count;
+        static.data  = xx (mesh.self_cpu_allocation.data + size_of(Mesh_Section));
+        static.count = vertices.count;
+        array_copy(static, vertices);
+        expand_cull_radius(*instanced.cull_radius, static);
+    }
+    {
+        using section.indices;
+        type = .U32;
+        count = xx indices.count;
+        _u32.data  = xx (mesh.self_cpu_allocation.data + size_of(Mesh_Section) + vertices_size);
+        _u32.count = indices.count;
+        array_copy(_u32, indices);
+    }
+
+    upload_mesh_to_gpu(engine.renderer, mesh);
+
+    return ref;
+}
+
+// load .trm mesh from file
+load_mesh :: (path: string, set_mesh_path_on_load := true) -> Mesh_Ref {
+    ref, instanced, is_new := create_instanced_mesh(path, false);
+    if !is_new {
+        return ref;
+    }
+    mesh := *instanced.mesh;
+
+    auto_release_temp();
 
     file := read_entire_file(path,, temp);
     pos: int;
@@ -311,4 +372,71 @@ expand_cull_radius :: (radius: *float, vertices: []$T) {
         greatest_dist_sq = max(dist_sq, greatest_dist_sq);
     }
     radius.* = max(sqrt(greatest_dist_sq), radius.*);
+}
+
+make_default_meshes :: () {
+    mesh_cube = make_mesh("cube",
+    [
+        // bottom (-z)
+        {position={-0.5, -0.5, -0.5}, normal={ 0,  0, -1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5, -0.5, -0.5}, normal={ 0,  0, -1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5,  0.5, -0.5}, normal={ 0,  0, -1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+
+        {position={-0.5, -0.5, -0.5}, normal={ 0,  0, -1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5,  0.5, -0.5}, normal={ 0,  0, -1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={-0.5,  0.5, -0.5}, normal={ 0,  0, -1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+
+        // top (+z)
+        {position={-0.5, -0.5,  0.5}, normal={ 0,  0,  1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={-0.5,  0.5,  0.5}, normal={ 0,  0,  1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5,  0.5,  0.5}, normal={ 0,  0,  1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+
+        {position={-0.5, -0.5,  0.5}, normal={ 0,  0,  1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5,  0.5,  0.5}, normal={ 0,  0,  1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5, -0.5,  0.5}, normal={ 0,  0,  1}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+
+        // back (-y)
+        {position={-0.5, -0.5, -0.5}, normal={ 0, -1,  0}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={-0.5, -0.5,  0.5}, normal={ 0, -1,  0}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5, -0.5,  0.5}, normal={ 0, -1,  0}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+
+        {position={-0.5, -0.5, -0.5}, normal={ 0, -1,  0}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5, -0.5,  0.5}, normal={ 0, -1,  0}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5, -0.5, -0.5}, normal={ 0, -1,  0}, tangent={ 1,  0,  0, 1}, color=COLOR4F_WHITE},
+
+        // front (+y)
+        {position={-0.5,  0.5, -0.5}, normal={ 0,  1,  0}, tangent={-1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5,  0.5, -0.5}, normal={ 0,  1,  0}, tangent={-1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5,  0.5,  0.5}, normal={ 0,  1,  0}, tangent={-1,  0,  0, 1}, color=COLOR4F_WHITE},
+
+        {position={-0.5,  0.5, -0.5}, normal={ 0,  1,  0}, tangent={-1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5,  0.5,  0.5}, normal={ 0,  1,  0}, tangent={-1,  0,  0, 1}, color=COLOR4F_WHITE},
+        {position={-0.5,  0.5,  0.5}, normal={ 0,  1,  0}, tangent={-1,  0,  0, 1}, color=COLOR4F_WHITE},
+
+        // left (-x)
+        {position={-0.5, -0.5, -0.5}, normal={-1,  0,  0}, tangent={ 0, -1,  0, 1}, color=COLOR4F_WHITE},
+        {position={-0.5,  0.5, -0.5}, normal={-1,  0,  0}, tangent={ 0, -1,  0, 1}, color=COLOR4F_WHITE},
+        {position={-0.5,  0.5,  0.5}, normal={-1,  0,  0}, tangent={ 0, -1,  0, 1}, color=COLOR4F_WHITE},
+
+        {position={-0.5, -0.5, -0.5}, normal={-1,  0,  0}, tangent={ 0, -1,  0, 1}, color=COLOR4F_WHITE},
+        {position={-0.5,  0.5,  0.5}, normal={-1,  0,  0}, tangent={ 0, -1,  0, 1}, color=COLOR4F_WHITE},
+        {position={-0.5, -0.5,  0.5}, normal={-1,  0,  0}, tangent={ 0, -1,  0, 1}, color=COLOR4F_WHITE},
+
+        // right (+x)
+        {position={ 0.5, -0.5, -0.5}, normal={ 1,  0,  0}, tangent={ 0,  1,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5, -0.5,  0.5}, normal={ 1,  0,  0}, tangent={ 0,  1,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5,  0.5,  0.5}, normal={ 1,  0,  0}, tangent={ 0,  1,  0, 1}, color=COLOR4F_WHITE},
+
+        {position={ 0.5, -0.5, -0.5}, normal={ 1,  0,  0}, tangent={ 0,  1,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5,  0.5,  0.5}, normal={ 1,  0,  0}, tangent={ 0,  1,  0, 1}, color=COLOR4F_WHITE},
+        {position={ 0.5,  0.5, -0.5}, normal={ 1,  0,  0}, tangent={ 0,  1,  0, 1}, color=COLOR4F_WHITE},
+    ],
+    [
+         0,  1,  2,  3,  4,  5,
+         6,  7,  8,  9, 10, 11,
+        12, 13, 14, 15, 16, 17,
+        18, 19, 20, 21, 22, 23,
+        24, 25, 26, 27, 28, 29,
+        30, 31, 32, 33, 34, 35,
+    ]);
 }

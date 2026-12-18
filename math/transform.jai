@@ -24,5 +24,24 @@ decompose_transform_matrix :: (transform: *Matrix4, out_position: *Vector3, out_
     out_orientation.* = make_quat(right_axis, fore_axis, up_axis);
 }
 
+make_normal_matrix :: (m: Matrix4) -> Matrix4 {
+  c0 := Vector3.{m._11, m._21, m._31};
+  c1 := Vector3.{m._12, m._22, m._32};
+  c2 := Vector3.{m._13, m._23, m._33};
+
+  n0 := cross(c1, c2);
+  n1 := cross(c2, c0);                                                                              
+  n2 := cross(c0, c1);
+  
+  // keep normals facing out when the transform is mirrored                                         
+  if dot(c0, n0) < 0 { n0 = -n0; n1 = -n1; n2 = -n2; }
+                                                                                                    
+  r := Matrix4_Identity;
+  r._11 = n0.x;  r._12 = n1.x;  r._13 = n2.x;
+  r._21 = n0.y;  r._22 = n1.y;  r._23 = n2.y;
+  r._31 = n0.z;  r._32 = n1.z;  r._33 = n2.z;                                                       
+  return r;
+}   
+
 // Copyright (c) 2026 Trace Myers
 // Licensed under the MIT License. See LICENSE file in the project root for license information.

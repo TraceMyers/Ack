@@ -6,7 +6,8 @@ Rect_UI_Style :: struct {
     color: Color4f = COLOR4F_WHITE;
     rounding: float;
     padding: [4]float;
-    texture: Texture; // if using upper left & lower right:
+    texture: Texture;
+    // multi_color = true -> one color per vertex. for axis-aligned quads,
     color_a: Color4f; // upper left
     color_b: Color4f; // upper right
     color_c: Color4f; // lower left
@@ -80,5 +81,5 @@ flip_ui :: () {
     dynamic_rect_stack.count = 0;
     // i think it's ok to have a style memory stack with stuff in it at the top of the frame,
     // but maybe just check it's not leaking with a basic sanity check
-    engine_check(style_memories.count < 3_000);
+    engine_check(style_memories.count < 3_000, "you're at least occasionally calling push_ui_style() without a symmetrical pop_ui_style(). here are some unpopped styles: %", array_view(style_memories, max(style_memories.count - 10, 0), 10));
 }

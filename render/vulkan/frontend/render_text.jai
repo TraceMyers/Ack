@@ -5,7 +5,8 @@ Text_Cursor :: struct {
     using pen: Vector2;
     home: Vector2;
     leading: float;
-    pixels_per_em := 16.0 * (96.0 / 72.0); // 16 pt size if dpi is default 96
+    // pixels per em. 16 pt size if dpi is default 96
+    ppem := 16.0 * (96.0 / 72.0);
     max_width := FLOAT32_MAX;
     color := COLOR4F_WHITE;
     justify: Text_Justify;
@@ -23,7 +24,7 @@ Text_Cursor :: struct {
     }
 }
 
-move_pen :: (cursor: *Text_Cursor, location: Vector2) {
+move_cursor :: (cursor: *Text_Cursor, location: Vector2) {
     cursor.pen = location;
     cursor.home = location;
     cursor.internally_set = {};
@@ -35,7 +36,7 @@ move_pen :: (cursor: *Text_Cursor, location: Vector2) {
 // (pixels / inch) / (72 points / 1 in) -> pixels / point
 // (pixels / point) * point size = pixels per em
 // ems * pixels per em -> pixels
-points_to_pixels_per_em :: (point_size: float) -> float {
+points_to_ppem :: (point_size: float) -> float {
     px_per_point := window_dpi / 72.0;
     return point_size * px_per_point;
 }
@@ -53,9 +54,7 @@ draw_text_with_cursor :: (cursor: *Text_Cursor, text: string, go_to_next_line :=
         cursor.glyphs = *engine.renderer.draws.glyphs;
     }
 
-    // cursor.draw_count_at_justify = cursor.glyphs.count;
-
-    draw_text(cursor.font, *cursor.pen, cursor.pixels_per_em, cursor.color, text, wrap, cursor, prepare_only);
+    draw_text(cursor.font, *cursor.pen, cursor.ppem, cursor.color, text, wrap, cursor, prepare_only);
     justify_text(cursor);
 
     if go_to_next_line {
@@ -64,7 +63,7 @@ draw_text_with_cursor :: (cursor: *Text_Cursor, text: string, go_to_next_line :=
         mark_distance_from_home(cursor);
     }
 
-    return Vector2.{cursor.farthest_from_home.x, cursor.farthest_from_home.y + cursor.font.vertical_advance * cursor.pixels_per_em};
+    return Vector2.{cursor.farthest_from_home.x, cursor.farthest_from_home.y + cursor.font.vertical_advance * cursor.ppem};
 }
 
 // use this in coordination with draw_buffered_text for the workflow of
@@ -96,7 +95,7 @@ Pre_Draw_Glyph_Flags :: enum_flags u8 {
 // todo: these params are in a bad order
 Pre_Draw_Glyph_Proc :: #type (cur_code_point: u32, prev: *Glyph, cur: *Glyph, kerning: float, position: *int, user_data: *void) -> Pre_Draw_Glyph_Flags;
 
-draw_text :: (font: *Font, pen: *Vector2, pixels_per_em: float, color: Color4f, text: string, $pre_draw_glyph: Pre_Draw_Glyph_Proc = null, user_data: *void = null, buffer := false) {
+draw_text :: (font: *Font, pen: *Vector2, ppem: float, color: Color4f, text: string, $pre_draw_glyph: Pre_Draw_Glyph_Proc = null, user_data: *void = null, buffer := false) {
     auto_release_temp();
 
     utf32_text := as_array(encode_text(text, UTF8_TO_UTF32,, temp), u32);
@@ -122,7 +121,7 @@ draw_text :: (font: *Font, pen: *Vector2, pixels_per_em: float, color: Color4f, 
         }
 
         if !skip_kern {
-            pen.x += kerning * pixels_per_em;
+            pen.x += kerning * ppem;
         }
 
         if !skip_glyph {
@@ -130,10 +129,10 @@ draw_text :: (font: *Font, pen: *Vector2, pixels_per_em: float, color: Color4f, 
             // flat bottoms starting at a specific pixel rather than halfway along a pixel
             // gives at least hard bottom edges.
             if !skip_draw {
-                draw_glyph(font, cur_glyph.*, Vector2.{pen.x, floor(pen.y + 0.5)}, pixels_per_em, color, cur_code_point, buffer);
+                draw_glyph(font, cur_glyph.*, Vector2.{pen.x, floor(pen.y + 0.5)}, ppem, color, cur_code_point, buffer);
             }
 
-            pen.x += cur_glyph.advance * pixels_per_em;
+            pen.x += cur_glyph.advance * ppem;
             prev_glyph = cur_glyph;
         }
 
@@ -149,9 +148,9 @@ draw_text :: (font: *Font, pen: *Vector2, pixels_per_em: float, color: Color4f, 
 }
 
 // convenience wrapper for if you don't want to pass a *Vector2 for 'pen'
-draw_text :: inline (font: *Font, pen: Vector2, pixels_per_em: float, color: Color4f, text: string) {
+draw_text :: inline (font: *Font, pen: Vector2, ppem: float, color: Color4f, text: string) {
     pen_copy := pen;
-    draw_text(font, *pen_copy, pixels_per_em, color, text);
+    draw_text(font, *pen_copy, ppem, color, text);
 }
 
 justify_text :: (cursor: *Text_Cursor) {
@@ -173,14 +172,14 @@ justify_text :: (cursor: *Text_Cursor) {
 next_line :: inline (cursor: *Text_Cursor) {
     mark_distance_from_home(cursor);
     cursor.x = cursor.home.x;
-    cursor.y += (cursor.font.vertical_advance + cursor.leading) * cursor.pixels_per_em;
+    cursor.y += (cursor.font.vertical_advance + cursor.leading) * cursor.ppem;
     cursor.prev_kerning = 0;
     cursor.prev_advance = 0;
     // glyphs_since_space only has meaning per-line.
     cursor.glyphs_since_space = 0;
     // advances_since_space is set to a very negative number so that a space (" ")
-    // will later have to be hit, setting advances_sine_space to zero, before the sum
-    // becomes positive.
+    // will later have to be hit, setting advances_since_space to zero, allowing the sum
+    // to become positive, which allows a wrap to happen.
     cursor.advances_since_space = -FLOAT32_MAX;
 }
 
@@ -202,7 +201,7 @@ wrap :: (cur_code_point: u32, prev: *Glyph, cur: *Glyph, kerning: float, next_po
     } else {
         // saving pen advances so they can be rewound when a word clips the edge of the desk.
         cursor.glyphs_since_space += 1;
-        cursor.advances_since_space += (cursor.prev_kerning + cursor.prev_advance) * cursor.pixels_per_em;
+        cursor.advances_since_space += (cursor.prev_kerning + cursor.prev_advance) * cursor.ppem;
     }
 
     flags: Pre_Draw_Glyph_Flags;
@@ -213,7 +212,7 @@ wrap :: (cur_code_point: u32, prev: *Glyph, cur: *Glyph, kerning: float, next_po
     }
 
     cur_x_diff   := cursor.pen.x - cursor.home.x;
-    add_x_diff   := (kerning + cur.advance) * cursor.pixels_per_em;
+    add_x_diff   := (kerning + cur.advance) * cursor.ppem;
     
     // if the pen is about to advance off the desk
     if cur_x_diff + add_x_diff > cursor.max_width && cursor.advances_since_space > 0 {

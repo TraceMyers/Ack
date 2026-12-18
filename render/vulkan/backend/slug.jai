@@ -138,7 +138,7 @@ slug_coverage :: (outlines: *Glyph_Outlines, outline: Glyph_Outline, em: Vector2
 // one glyph to draw this frame. mirrored on the gpu.
 Glyph_Instance :: struct {
     origin:        Vector2; // where em (0, 0) lands, in window pixels
-    pixels_per_em: float;
+    ppem: float;
     color:         Color4f;
     outline:       s32;     // index into the font's outlines
     code_point:    u32;  // useless on gpu but useful while printing cpu-side
@@ -159,7 +159,7 @@ Glyph_Frame_Header :: struct {
 }
 
 // draws a glyph with its em box scaled to pixels_per_em, its origin at origin (window pixels)
-draw_glyph :: (font: *Font, glyph: Glyph, origin: Vector2, pixels_per_em: float, color: Color4f, code_point: u32 = 0, buffer := false) {
+draw_glyph :: (font: *Font, glyph: Glyph, origin: Vector2, ppem: float, color: Color4f, code_point: u32 = 0, buffer := false) {
     using engine.renderer;
 
     if glyph.outline < 0 {
@@ -169,10 +169,10 @@ draw_glyph :: (font: *Font, glyph: Glyph, origin: Vector2, pixels_per_em: float,
     render_check(font.gpu_buffer.allocator.proc != null, "font % isn't on the gpu. load it with load_font.", font.path);
 
     if buffer {
-        array_add(*draws.buffered_glyphs, {origin, pixels_per_em, color, glyph.outline, code_point});
+        array_add(*draws.buffered_glyphs, {origin, ppem, color, glyph.outline, code_point});
     } else {
         set_quad_draw_mode(.FONT, gpu_address(font.gpu_buffer));
-        array_add(*draws.glyphs, {origin, pixels_per_em, color, glyph.outline, code_point});
+        array_add(*draws.glyphs, {origin, ppem, color, glyph.outline, code_point});
     }
 
     return;
@@ -458,7 +458,7 @@ compare_descending :: (a: float, b: float) -> s64 {
 // sorted means curves are in descending order of their max along the ray, so the loop can stop
 // at the first one that's more than half a pixel behind the sample.
 // a port of the two loops in the reference shader's SlugRender.
-slug_ray_coverage :: (points: []Vector2, curve_refs: []u32, em: Vector2, pixels_per_em: float, $vertical: bool, $sorted: bool) -> coverage: float, weight: float {
+slug_ray_coverage :: (points: []Vector2, curve_refs: []u32, em: Vector2, ppem: float, $vertical: bool, $sorted: bool) -> coverage: float, weight: float {
     coverage, weight: float;
 
     for first : curve_refs {
@@ -472,15 +472,15 @@ slug_ray_coverage :: (points: []Vector2, curve_refs: []u32, em: Vector2, pixels_
         }
 
         #if sorted {
-            if max(max(p1.x, p2.x), p3.x) * pixels_per_em < -0.5 break;
+            if max(max(p1.x, p2.x), p3.x) * ppem < -0.5 break;
         }
 
         code := slug_root_code(p1.y, p2.y, p3.y);
         if code == 0 continue;
 
         r1, r2 := slug_solve(p1, p2, p3);
-        r1 *= pixels_per_em;
-        r2 *= pixels_per_em;
+        r1 *= ppem;
+        r2 *= ppem;
 
         if code & 1 {
             coverage += saturate(r1 + 0.5);
@@ -767,15 +767,15 @@ quadratic_signed_area :: (p1: Vector2, p2: Vector2, p3: Vector2) -> float64 {
 //   2. pixels fully inside or outside come out covered or empty, and every pixel is near the
 //      coverage that supersampling gives
 //   3. the coverage adds up to the outline's area
-check_outline_coverage :: (outlines: *Glyph_Outlines, outline_index: s32, all_curves: []u32, pixels_per_em: float, offset: Vector2, area: float64, name: string) -> bool {
+check_outline_coverage :: (outlines: *Glyph_Outlines, outline_index: s32, all_curves: []u32, ppem: float, offset: Vector2, area: float64, name: string) -> bool {
     outline := outlines.outlines[outline_index];
-    ems_per_pixel := Vector2.{1 / pixels_per_em, 1 / pixels_per_em};
+    ems_per_pixel := Vector2.{1 / ppem, 1 / ppem};
     points := outlines.curve_points;
 
-    left   := cast(int) floor(offset.x + outline.em_min.x * pixels_per_em) - 2;
-    right  := cast(int) ceil (offset.x + outline.em_max.x * pixels_per_em) + 2;
-    top    := cast(int) floor(offset.y + outline.em_min.y * pixels_per_em) - 2;
-    bottom := cast(int) ceil (offset.y + outline.em_max.y * pixels_per_em) + 2;
+    left   := cast(int) floor(offset.x + outline.em_min.x * ppem) - 2;
+    right  := cast(int) ceil (offset.x + outline.em_max.x * ppem) + 2;
+    top    := cast(int) floor(offset.y + outline.em_min.y * ppem) - 2;
+    bottom := cast(int) ceil (offset.y + outline.em_max.y * ppem) + 2;
 
     SUBSAMPLES :: 4;
     coverage_sum: float64;
@@ -799,7 +799,7 @@ check_outline_coverage :: (outlines: *Glyph_Outlines, outline_index: s32, all_cu
     NUDGE_Y :: 0.000291;
     center_offset :: (i: int) -> float { return (cast(float) i + 0.5) / SUBSAMPLES; }
     edge_offset   :: (i: int) -> float { return lerp(-0.001, 1.001, cast(float) i / SUBSAMPLES); }
-    to_em :: (pixels: float, pen: float) -> float #expand { return (pixels - pen) * (1.0 / `pixels_per_em); }
+    to_em :: (pixels: float, pen: float) -> float #expand { return (pixels - pen) * (1.0 / `ppem); }
 
     for y : top..bottom-1 {
         for sy : 0..SUBSAMPLES-1 {
@@ -810,17 +810,17 @@ check_outline_coverage :: (outlines: *Glyph_Outlines, outline_index: s32, all_cu
         }
 
         for x : left..right-1 {
-            em := (Vector2.{cast(float) x + 0.5, cast(float) y + 0.5} - offset) * (1.0 / pixels_per_em);
+            em := (Vector2.{cast(float) x + 0.5, cast(float) y + 0.5} - offset) * (1.0 / ppem);
 
             banded := slug_coverage(outlines, outline, em, ems_per_pixel);
             coverage_sum += banded;
 
-            x_cov, x_wgt := slug_ray_coverage(points, all_curves, em, pixels_per_em, vertical=false, sorted=false);
-            y_cov, y_wgt := slug_ray_coverage(points, all_curves, em, pixels_per_em, vertical=true,  sorted=false);
+            x_cov, x_wgt := slug_ray_coverage(points, all_curves, em, ppem, vertical=false, sorted=false);
+            y_cov, y_wgt := slug_ray_coverage(points, all_curves, em, ppem, vertical=true,  sorted=false);
             unbanded := slug_combine_coverage(x_cov, y_cov, x_wgt, y_wgt);
 
             if abs(banded - unbanded) > 0.00001 {
-                log("slug_test: % at % ppem, pixel %,%: bands give coverage %, all curves give %", name, pixels_per_em, x, y, banded, unbanded);
+                log("slug_test: % at % ppem, pixel %,%: bands give coverage %, all curves give %", name, ppem, x, y, banded, unbanded);
                 return false;
             }
 
@@ -828,7 +828,7 @@ check_outline_coverage :: (outlines: *Glyph_Outlines, outline_index: s32, all_cu
             // ray. the winding number never takes both signs in these outlines (nor in truetype
             // fonts generally), so neither can the rays.
             if x_cov * y_cov < -0.000001 {
-                log("slug_test: % at % ppem, pixel %,%: the horizontal ray gives % and the vertical ray gives %", name, pixels_per_em, x, y, x_cov, y_cov);
+                log("slug_test: % at % ppem, pixel %,%: the horizontal ray gives % and the vertical ray gives %", name, ppem, x, y, x_cov, y_cov);
                 return false;
             }
 
@@ -843,7 +843,7 @@ check_outline_coverage :: (outlines: *Glyph_Outlines, outline_index: s32, all_cu
             fraction := cast(float) inside_count / (SUBSAMPLES * SUBSAMPLES);
             if abs(banded - fraction) > MAX_ERROR {
                 misses += 1;
-                log("slug_test: % at % ppem, pixel %,% has coverage %, supersampling gives %", name, pixels_per_em, x, y, banded, fraction);
+                log("slug_test: % at % ppem, pixel %,% has coverage %, supersampling gives %", name, ppem, x, y, banded, fraction);
             }
 
             edge_inside_count := 0;
@@ -857,10 +857,10 @@ check_outline_coverage :: (outlines: *Glyph_Outlines, outline_index: s32, all_cu
 
             if edge_inside_count == (SUBSAMPLES + 1) * (SUBSAMPLES + 1) && banded < 0.98 {
                 misses += 1;
-                log("slug_test: % at % ppem, pixel %,% is inside, but has coverage %", name, pixels_per_em, x, y, banded);
+                log("slug_test: % at % ppem, pixel %,% is inside, but has coverage %", name, ppem, x, y, banded);
             } else if edge_inside_count == 0 && banded > 0.02 {
                 misses += 1;
-                log("slug_test: % at % ppem, pixel %,% is outside, but has coverage %", name, pixels_per_em, x, y, banded);
+                log("slug_test: % at % ppem, pixel %,% is outside, but has coverage %", name, ppem, x, y, banded);
             }
         }
     }
@@ -869,11 +869,11 @@ check_outline_coverage :: (outlines: *Glyph_Outlines, outline_index: s32, all_cu
         return false;
     }
 
-    expected := area * pixels_per_em * pixels_per_em;
+    expected := area * ppem * ppem;
     // coverage is a per-pixel approximation, so the sum drifts a little
     tolerance := 0.02 * expected + 1.0;
     if abs(coverage_sum - expected) > tolerance {
-        log("slug_test: % at % ppem: coverage adds up to %, expected % (tolerance %)", name, pixels_per_em, coverage_sum, expected, tolerance);
+        log("slug_test: % at % ppem: coverage adds up to %, expected % (tolerance %)", name, ppem, coverage_sum, expected, tolerance);
         return false;
     }
 

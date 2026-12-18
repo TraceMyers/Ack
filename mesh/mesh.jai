@@ -3,6 +3,7 @@
 #load "data_management.jai";
 #load "merge.jai";
 #load "skeletal_animation.jai";
+#load "convert_mesh.jai";
 
 NO_JOINT : s16 : -1;
 

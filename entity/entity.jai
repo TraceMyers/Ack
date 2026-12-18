@@ -39,7 +39,7 @@ Transform_Attach_Rule :: enum u8 {
     // the child transform field is recalculated so that it remains unchanged in world space
     CALCULATE_RELATIVE_FROM_WORLD;
     // the child transform field is interpreted as already being relative to the parent
-    INTEPRET_CURRENT_AS_RELATIVE;
+    INTERPRET_CURRENT_AS_RELATIVE;
     // erase the child transform field (takes whatever the parent has.)
     USE_PARENT;
 }
@@ -156,7 +156,7 @@ add_component :: (entity: *$E/Entity, ptr_on_entity: **$C/Component) {
     } else {
         inst = add_component(C, {});
     }
-    attach_component(entity, ptr_on_entity, inst.id);
+    attach_component(entity, ptr_on_entity, inst.id, {.USE_PARENT, .USE_PARENT, .USE_PARENT});
 }
 
 // deallocate and untrack component of type C on entity of type E. symmetric bookend

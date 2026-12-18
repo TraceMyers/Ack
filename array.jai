@@ -35,6 +35,11 @@ array_append :: (a: *[..]$T, b: []T) {
     copy_items(a.data + prev_count, b.data, b.count);
 }
 
+array_copy :: (dst: []$T, src: []T) {
+    engine_check(dst.count >= src.count);
+    copy_items(dst.data, src.data, dst.count);
+}
+
 array_concatenate :: (arrays: ..[]$T) -> []T {
     out_count := 0;
     for arrays {

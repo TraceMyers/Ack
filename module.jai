@@ -10,13 +10,15 @@
     // because the enums will not be compiled at import time.
     // 0 = NORMAL, 1 = VERBOSE/HIGH, 2=VERY_VERBOSE/VERY_HIGH
     
-    USER_VERBOSITY_LEVELS:   []u8 = .[0],
+    // game verbosity array can have up to 16 values. basically, make your own verbosity categories
+    // for logs in the game. first is default. see Ack_Log_Flags in log.jai for more info.
+    GAME_VERBOSITY_LEVELS:   []u8 = .[0], 
     GENERAL_VERBOSITY_LEVEL  := Ack_Log_Level.NORMAL,
     PHYSICS_VERBOSITY_LEVEL  := Ack_Log_Level.NORMAL,
     RENDER_VERBOSITY_LEVEL   := Ack_Log_Level.NORMAL,
 
     ENABLE_VALIDATION        := true,
-    USER_VALIDATION_LEVEL    := Ack_Validation_Level.NORMAL,
+    GAME_VALIDATION_LEVEL    := Ack_Validation_Level.NORMAL,
     GENERAL_VALIDATION_LEVEL := Ack_Validation_Level.NORMAL,
     PHYSICS_VALIDATION_LEVEL := Ack_Validation_Level.NORMAL,
     RENDER_VALIDATION_LEVEL  := Ack_Validation_Level.NORMAL,
@@ -57,9 +59,6 @@
     }
 }
 
-
-test_thing: [..]Vector2;
-
 ACK_VERSION :: Version.{0,1,0};
 
 do_general_validation :: (level: Ack_Validation_Level) -> bool #expand {
@@ -75,8 +74,10 @@ do_render_validation :: (level: Ack_Validation_Level) -> bool #expand {
 }
 
 // -----------------------------------------------------------------------------------------------
+// non-context globals
 
 engine: Game_Engine;
+mesh_cube: Mesh_Ref;
 
 // this can be called instead of doing manual init
 game_engine_init :: (
@@ -129,6 +130,8 @@ game_engine_init :: (
     egi_try(create_renderer(renderer_settings));
     egi_try(create_physical_world(physical_world_settings));
 
+    make_default_meshes();
+
     engine.clock = {};
 
     engine.initialized = true;
@@ -169,7 +172,7 @@ ack_engine_path :: () -> string {
 
 #if ENABLE_VALIDATION {
     check :: (condition: bool, fmt := "", args: ..Any, $level := Ack_Validation_Level.NORMAL, caller_loc := #caller_location) #expand #no_debug {
-        if level <= USER_VALIDATION_LEVEL {
+        if level <= GAME_VALIDATION_LEVEL {
             if !condition && assert_helper(fmt, ..args, caller_loc) then debug_break();
         }
     }
@@ -181,7 +184,7 @@ ack_engine_path :: () -> string {
 // the evaluated condition, so it can be used in if statements.
 evaluate :: (condition: bool, fmt := "", args: ..Any, $level := Ack_Validation_Level.NORMAL, caller_loc := #caller_location) -> bool #expand #no_debug {
     #if ENABLE_VALIDATION {
-        if level <= USER_VALIDATION_LEVEL {
+        if level <= GAME_VALIDATION_LEVEL {
             if !condition && assert_helper(fmt, ..args, caller_loc) then debug_break();
         }
     }

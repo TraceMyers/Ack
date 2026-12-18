@@ -19,7 +19,8 @@ void main() {
 
     // generating the orthonormal axes of this triangle in world space
     vec3 T = normalize(vec3(vec4(vertex.tangent.xyz, 0.0) * model));
-    vec3 N = normalize(vec3(vec4(vertex.normal.xyz,  0.0) * model));
+    // vec3 N = normalize(vec3(vec4(vertex.normal.xyz,  0.0) * model));
+    vec3 N = normalize(vec3(vec4(vertex.normal.xyz,  0.0) * mesh_inst.inverse_transpose_transform));
     vec3 B = cross(N, T) * vertex.tangent.w; // handedness - which direction does this ortho vector point of the two?
 
     add_color = vec4(0,0,0,0);

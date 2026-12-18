@@ -215,12 +215,13 @@ make_instance_data :: (inst: *Mesh_Instance) -> Instance_Data {
 
     data: Instance_Data;
     data.transform = entity_transform * attachment_transform;
-    success, inverse := inverse(data.transform);
-    if success {
-        data.inverse_transpose_transform = transpose(inverse);
-    } else {
-        data.inverse_transpose_transform = data.transform;
-    }
+    // success, inverse := inverse(data.transform);
+    // if success {
+    //     data.inverse_transpose_transform = transpose(inverse);
+    // } else {
+    //     data.inverse_transpose_transform = data.transform;
+    // }
+    data.inverse_transpose_transform = inline make_normal_matrix(data.transform);
 
     data.draw_fx = ifx inst.draw_fx == -1 then Draw_FX.{} else meshes.draw_fxs[inst.draw_fx];
     // index only: entity_click_selection.glsl packs (depth << 32) | entity_id, so it must fit in 32 bits
