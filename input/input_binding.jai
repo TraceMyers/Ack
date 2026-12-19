@@ -40,7 +40,7 @@ get_controller :: (id := -1) -> *Controller {
     return *engine.controllers[id];
 }
 
-Input_Type :: enum u16 {
+Input_Type :: enum u8 {
     BUTTON_PRESSED;
     BUTTON_RELEASED;
     BUTTON_HELD;
@@ -48,10 +48,22 @@ Input_Type :: enum u16 {
     AXIS_2D;
 }
 
+Key_Modifier :: enum_flags u8 {
+    ALT;
+    CTRL;
+    SHIFT;
+}
+
+Key_Event :: struct {
+    key: Key_Code;
+    type: Input_Type;
+    modifiers: Key_Modifier;
+}
+
 DEFAULT_CONTROLLER :: 0;
 
-button_input_binding_proc              :: #type (key: Key_Code, type: Input_Type);
-button_input_binding_with_entity_proc  :: #type (key: Key_Code, type: Input_Type, entity: *Entity);
+button_input_binding_proc              :: #type (event: Key_Event);
+button_input_binding_with_entity_proc  :: #type (event: Key_Event, entity: *Entity);
 axis_1d_input_binding_proc             :: #type (x: float32);
 axis_1d_input_binding_with_entity_proc :: #type (x: float32, entity: *Entity);
 axis_2d_input_binding_proc             :: #type (x: float32, y: float32);
@@ -83,14 +95,13 @@ set_gamepad_input_binding :: (gamepad_code: Gamepad_Code, input_type: Input_Type
     bind_input(to_key_code(gamepad_code), input_type, proc, controller_ids, entity_id=entity_id);
 }
 
-bind_input :: (key_code: Key_Code, input_type: Input_Type, proc: $proc_type, entity_id := CID.{}) {
-    bind_input(key_code, input_type, proc, engine.input.active_controller, entity_id=entity_id);
+bind_input :: (key_code: Key_Code, input_type: Input_Type, proc: $proc_type, entity_id := CID.{}, modifiers: Key_Modifier = 0) {
+    bind_input(key_code, input_type, proc, engine.input.active_controller, entity_id=entity_id, modifiers=modifiers);
 }
 
-bind_input :: (key_code: Key_Code, input_type: Input_Type, proc: $proc_type, controller_ids: ..int, entity_id := CID.{}) {
+bind_input :: (key_code: Key_Code, input_type: Input_Type, proc: $proc_type, controller_ids: ..int, entity_id := CID.{}, modifiers: Key_Modifier = 0) {
     Input_Binding_Argtype :: enum u8 {
-        KEY_CODE;
-        INPUT_TYPE;
+        KEY_EVENT;
         ENTITY;
         FLOAT;
     }
@@ -112,12 +123,10 @@ bind_input :: (key_code: Key_Code, input_type: Input_Type, proc: $proc_type, con
                 is_entity_type := is_subtype_of((cast(*Type) *arg_tinfo).*, Entity);
                 assert(is_entity_type);
                 static_array_add(*argtypes, .ENTITY, INPUT_BINDING_MAX);
-            } else if argtype.type == .ENUM {
-                arg_tinfo := cast(*Type_Info_Enum) argtype;
-                if arg_tinfo.name == "Input_Type" {
-                    static_array_add(*argtypes, .INPUT_TYPE, INPUT_BINDING_MAX);
-                } else if arg_tinfo.name == "Key_Code" {
-                    static_array_add(*argtypes, .KEY_CODE, INPUT_BINDING_MAX);
+            } else if argtype.type == .STRUCT {
+                arg_tinfo := cast(*Type_Info_Struct) argtype;
+                if arg_tinfo.name == "Key_Event" {
+                    static_array_add(*argtypes, .KEY_EVENT, INPUT_BINDING_MAX);
                 } else {
                     assert(false, "invalid enum type parameter in input binding proc");
                 }
@@ -135,29 +144,28 @@ bind_input :: (key_code: Key_Code, input_type: Input_Type, proc: $proc_type, con
         case .BUTTON_RELEASED;
             #through;
         case .BUTTON_HELD;
-            assert(argtypes.count == 3 && argtypes[0] == .KEY_CODE && argtypes[1] == .INPUT_TYPE && argtypes[2] == .ENTITY, "proc type: %, argtypes: %",  proc_type, argtypes);
+            assert(argtypes.count == 2 && argtypes[0] == .KEY_EVENT && argtypes[2] == .ENTITY, "proc type: %, argtypes: %",  proc_type, argtypes);
             for id : controller_ids {
-                set_input_binding_impl(id, key_code, input_type, cast(button_input_binding_with_entity_proc) proc, entity_id);
+                set_input_binding_impl(id, key_code, input_type, cast(button_input_binding_with_entity_proc) proc, entity_id, modifiers);
             }
         case .AXIS_1D;
-            assert(argtypes.count == 3 && argtypes[0] == .KEY_CODE && argtypes[1] == .FLOAT && argtypes[2] == .ENTITY);
+            assert(argtypes.count == 3 && argtypes[0] == .KEY_EVENT && argtypes[1] == .FLOAT && argtypes[2] == .ENTITY);
             for id : controller_ids {
-                set_input_binding_impl(id, key_code, input_type, cast(axis_1d_input_binding_with_entity_proc) proc, entity_id);
+                set_input_binding_impl(id, key_code, input_type, cast(axis_1d_input_binding_with_entity_proc) proc, entity_id, modifiers);
             }
         case .AXIS_2D;           
             assert(argtypes.count == 3 && argtypes[0] == .FLOAT && argtypes[1] == .FLOAT && argtypes[2] == .ENTITY);
             for id : controller_ids {
-                set_input_binding_impl(id, key_code, input_type, cast(axis_2d_input_binding_with_entity_proc) proc, entity_id);
+                set_input_binding_impl(id, key_code, input_type, cast(axis_2d_input_binding_with_entity_proc) proc, entity_id, modifiers);
             }
         }
-
     } else {
         if proc_type == {
         case button_input_binding_proc;  #through;
         case axis_1d_input_binding_proc; #through;
         case axis_2d_input_binding_proc;
             for id : controller_ids {
-                set_input_binding_impl(id, key_code, input_type, proc, entity_id);
+                set_input_binding_impl(id, key_code, input_type, proc, entity_id, modifiers);
             }
         case;
             assert(false, "can't bind an input to an entity without passing an entity id");
@@ -165,7 +173,7 @@ bind_input :: (key_code: Key_Code, input_type: Input_Type, proc: $proc_type, con
     }
 }
 
-set_input_binding_impl :: (controller_id: int, key_code: Key_Code, input_type: Input_Type, proc: $proc_type, entity_id := CID.{}) {
+set_input_binding_impl :: (controller_id: int, key_code: Key_Code, input_type: Input_Type, proc: $proc_type, entity_id := CID.{}, modifiers: Key_Modifier = 0) {
     assert(proc != null);
 
     use_controller_id := controller_id;
@@ -179,7 +187,7 @@ set_input_binding_impl :: (controller_id: int, key_code: Key_Code, input_type: I
     using engine.input.controllers[use_controller_id];
 
     any_input_bindings_at_key_code[cast(int) key_code] = true;
-    input_id := get_input_id(key_code, input_type);
+    input_id := get_input_id(key_code, input_type, modifiers);
     binding  := Input_Binding.{input_type=input_type, proc=xx proc, entity_id=entity_id};
 
     if entity_id.index >= 0 {
@@ -209,22 +217,22 @@ set_input_binding_impl :: (controller_id: int, key_code: Key_Code, input_type: I
     table_set(*input_bindings, input_id, binding);
 }
 
-clear_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input_Type) {
+clear_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input_Type, modifiers: Key_Modifier) {
     using engine.input.controllers[controller_id];
 
-    input_id := get_input_id(key_code, input_type);
+    input_id := get_input_id(key_code, input_type, modifiers);
     table_remove(*input_bindings, input_id);
-    unmark_key_code_if_no_bindings(controller_id, key_code);
+    unmark_key_code_if_no_bindings(controller_id, key_code, modifiers);
 }
 
-call_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input_Type, axis_x: float32 = 0, axis_y: float32 = 0) {
+call_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input_Type, modifiers: Key_Modifier = 0, axis_x: float32 = 0, axis_y: float32 = 0) {
     using engine.input.controllers[controller_id];
 
     if !any_input_bindings_at_key_code[cast(int) key_code] {
         return;
     }
 
-    input_id := get_input_id(key_code, input_type);
+    input_id := get_input_id(key_code, input_type, modifiers);
     binding  := table_find_pointer(*input_bindings, input_id);
 
     if binding == null {
@@ -236,7 +244,7 @@ call_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input
         entity := get_entity(binding.entity_id);
         if entity == null {
             engine_warning("input binding for input % was cleared because entity % was invalid", key_code, binding.entity_id);
-            clear_input_binding(controller_id, key_code, input_type);
+            clear_input_binding(controller_id, key_code, input_type, modifiers);
             return;
         }
         if input_type == {
@@ -244,7 +252,7 @@ call_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input
         case .BUTTON_RELEASED; #through;
         case .BUTTON_HELD;
             proc := cast(button_input_binding_with_entity_proc) binding.proc;
-            proc(key_code, input_type, entity);
+            proc({key_code, input_type, modifiers}, entity);
         case .AXIS_1D;
             proc := cast(axis_1d_input_binding_with_entity_proc) binding.proc;
             proc(axis_x, entity);
@@ -258,7 +266,7 @@ call_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input
         case .BUTTON_RELEASED; #through;
         case .BUTTON_HELD;
             proc := cast(button_input_binding_proc) binding.proc;
-            proc(key_code, input_type);
+            proc({key_code, input_type, modifiers});
         case .AXIS_1D;
             proc := cast(axis_1d_input_binding_proc) binding.proc;
             proc(axis_x);
@@ -269,17 +277,17 @@ call_input_binding :: (controller_id: int, key_code: Key_Code, input_type: Input
     }
 }
 
-get_input_id :: inline (key_code: Key_Code, input_type: Input_Type) -> u32 {
-    return ((cast(u32) key_code) << 16) | (cast(u32) input_type);
+get_input_id :: inline (key_code: Key_Code, input_type: Input_Type, modifiers: Key_Modifier) -> u32 {
+    return ((cast(u32) key_code) << 16) | ((cast(u32) input_type) << 8) | cast(u32) modifiers;
 }
 
 #scope_file
 
-unmark_key_code_if_no_bindings :: (controller_id: int, key_code: Key_Code) {
+unmark_key_code_if_no_bindings :: (controller_id: int, key_code: Key_Code, modifiers: Key_Modifier) {
     using engine.input.controllers[controller_id];
 
     for 0..enum_highest_value(Input_Type) {
-        input_id := get_input_id(key_code, cast(Input_Type) it);
+        input_id := get_input_id(key_code, cast(Input_Type) it, modifiers);
         if table_find_pointer(*input_bindings, input_id) != null {
             return;
         }

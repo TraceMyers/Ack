@@ -17,6 +17,7 @@ Loop_Clock :: struct {
     manual_sync_frame_time_ms: float64 = 1.0/60.0;
 
     unscaled_delta_times: Ring_Buffer(float64);
+    unscaled_delta_time: float64;
 
     auto_sync_data: struct {
         // configure
@@ -37,10 +38,10 @@ init_clock :: (clock: *Loop_Clock, reset := true) {
         clock.* = {};
     }
     clock.time = seconds_since_init();
-    unscaled_delta_time := 1.0 / 60.0;
-    clock.delta_time = xx (unscaled_delta_time * clock.delta_time_scale);
+    clock.unscaled_delta_time = 1.0 / 60.0;
+    clock.delta_time = xx (clock.unscaled_delta_time * clock.delta_time_scale);
     clock.unscaled_delta_times = make_ring_buffer(float64, 200);
-    push_front(*clock.unscaled_delta_times, unscaled_delta_time);
+    push_front(*clock.unscaled_delta_times, clock.unscaled_delta_time);
 }
 
 update_clock :: (clock: *Loop_Clock) {
@@ -56,11 +57,11 @@ update_clock :: (clock: *Loop_Clock) {
     }
 
     frame_time := new_time - clock.time;
-    unscaled_delta_time := clamp(frame_time, 1.0/10_000.0, 0.3);
-    clock.delta_time = xx (unscaled_delta_time * clock.delta_time_scale);
+    clock.unscaled_delta_time = clamp(frame_time, 1.0/10_000.0, 0.3);
+    clock.delta_time = xx (clock.unscaled_delta_time * clock.delta_time_scale);
     clock.time = new_time;
     clock.frame += 1;
-    push_front(*clock.unscaled_delta_times, unscaled_delta_time);
+    push_front(*clock.unscaled_delta_times, clock.unscaled_delta_time);
 }
 
 auto_sync :: (clock: *Loop_Clock) -> float64 {

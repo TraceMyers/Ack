@@ -21,29 +21,44 @@ update_input :: () {
         }
         if it.type == {
         case .KEYBOARD;
+            modifiers: Key_Modifier;
+            if it.shift_pressed then modifiers |= .SHIFT;
+            if it.ctrl_pressed  then modifiers |= .CTRL;
+            if it.alt_pressed   then modifiers |= .ALT;
             with_active_controller(#code {
                 if it.key_pressed {
                     if !controller.key_was_down_previous_frame[cast(int) it.key_code] {
-                        call_input_binding(controller_id, it.key_code, .BUTTON_PRESSED);
+                        call_input_binding(controller_id, it.key_code, .BUTTON_PRESSED, modifiers);
                     }
                 } else {
-                    call_input_binding(controller_id, it.key_code, .BUTTON_RELEASED);
+                    call_input_binding(controller_id, it.key_code, .BUTTON_RELEASED, modifiers);
                 }
             });
         }
+    }
+
+    modifiers: Key_Modifier;
+    if (input_button_states[Key_Code.CTRL] & .DOWN) != 0 {
+        modifiers |= .CTRL;
+    }
+    if (input_button_states[Key_Code.ALT] & .DOWN) != 0 {
+        modifiers |= .ALT;
+    }
+    if (input_button_states[Key_Code.SHIFT] & .DOWN) != 0 {
+        modifiers |= .SHIFT;
     }
 
     with_active_controller(#code {
         if gamepad.left_trigger > controller.left_trigger_deadzone {
             key_code := Key_Code.GAMEPAD_0_BEGIN + xx Gamepad_Code.LEFT_TRIGGER;
             norm_x := respace(gamepad.left_trigger, {controller.left_trigger_deadzone, 1}, {0, 1});
-            call_input_binding(controller_id, key_code, .AXIS_1D, norm_x);
+            call_input_binding(controller_id, key_code, .AXIS_1D, axis_x=norm_x);
         }
 
         if gamepad.right_trigger > controller.right_trigger_deadzone {
             key_code := Key_Code.GAMEPAD_0_BEGIN + xx Gamepad_Code.RIGHT_TRIGGER;
             norm_x := respace(gamepad.right_trigger, {controller.right_trigger_deadzone, 1}, {0, 1});
-            call_input_binding(controller_id, key_code, .AXIS_1D, norm_x);
+            call_input_binding(controller_id, key_code, .AXIS_1D, axis_x=norm_x);
         }
 
         get_gamepad_stick_deadzoned_and_normalized_values :: (stick: Vector2, deadzone: float) -> x: float, y: float {
@@ -64,20 +79,20 @@ update_input :: () {
         {
             norm_x, norm_y := get_gamepad_stick_deadzoned_and_normalized_values(gamepad.left_stick, controller.left_gamepad_stick_deadzone);
             if norm_x != 0 || norm_y != 0 {
-                call_input_binding(controller_id, Key_Code.GAMEPAD_0_BEGIN + xx LEFT_GAMEPAD_STICK_AXIS_CODE, .AXIS_2D, norm_x, norm_y);
+                call_input_binding(controller_id, Key_Code.GAMEPAD_0_BEGIN + xx LEFT_GAMEPAD_STICK_AXIS_CODE, .AXIS_2D, axis_x=norm_x, axis_y=norm_y);
             }
         }
 
         {
             norm_x, norm_y := get_gamepad_stick_deadzoned_and_normalized_values(gamepad.right_stick, controller.right_gamepad_stick_deadzone);
             if norm_x != 0 || norm_y != 0 {
-                call_input_binding(controller_id, Key_Code.GAMEPAD_0_BEGIN + xx RIGHT_GAMEPAD_STICK_AXIS_CODE, .AXIS_2D, norm_x, norm_y);
+                call_input_binding(controller_id, Key_Code.GAMEPAD_0_BEGIN + xx RIGHT_GAMEPAD_STICK_AXIS_CODE, .AXIS_2D, axis_x=norm_x, axis_y=norm_y);
             }
         }
 
         for 0..enum_highest_value(Key_Code) {
             if (input_button_states[it] & .DOWN) && (input_button_states[it] & .END) == 0 {
-                call_input_binding(controller_id, xx it, .BUTTON_HELD);
+                call_input_binding(controller_id, xx it, .BUTTON_HELD, modifiers);
                 controller.key_was_down_previous_frame[it] = true;
             } else {
                 controller.key_was_down_previous_frame[it] = false;

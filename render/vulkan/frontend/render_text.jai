@@ -44,9 +44,9 @@ points_to_ppem :: (point_size: float) -> float {
 // convenient short name for draw_text_with_cursor
 draw_text :: draw_text_with_cursor;
 
-draw_text_with_cursor :: (cursor: *Text_Cursor, text: string, go_to_next_line := false, prepare_only := false) -> text_size: Vector2 {
+draw_text_with_cursor :: (cursor: *Text_Cursor, text: string, go_to_next_line := false, buffer_only := false) -> text_size: Vector2 {
 
-    if prepare_only {
+    if buffer_only {
         engine_check(cursor.glyphs == null || cursor.glyphs == *engine.renderer.draws.buffered_glyphs);
         cursor.glyphs = *engine.renderer.draws.buffered_glyphs;
         engine.renderer.draws.buffered_font = cursor.font;
@@ -54,7 +54,7 @@ draw_text_with_cursor :: (cursor: *Text_Cursor, text: string, go_to_next_line :=
         cursor.glyphs = *engine.renderer.draws.glyphs;
     }
 
-    draw_text(cursor.font, *cursor.pen, cursor.ppem, cursor.color, text, wrap, cursor, prepare_only);
+    draw_text(cursor.font, *cursor.pen, cursor.ppem, cursor.color, text, wrap, cursor, buffer_only);
     justify_text(cursor);
 
     if go_to_next_line {
@@ -70,7 +70,7 @@ draw_text_with_cursor :: (cursor: *Text_Cursor, text: string, go_to_next_line :=
 // 1. buffer_text()
 // 2. use size of text to draw stuff behind
 // 3. draw_buffered_text()
-buffer_text :: #bake_arguments draw_text_with_cursor(prepare_only=true);
+buffer_text :: #bake_arguments draw_text_with_cursor(buffer_only=true);
 
 draw_buffered_text :: () {
     using engine.renderer.draws;

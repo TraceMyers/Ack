@@ -135,19 +135,19 @@ get_up_direction :: inline (q: Quaternion, $do_normalize := true) -> Vector3 {
 }
 get_z_direction :: get_up_direction;
 
-get_fore_direction_xy :: inline (q: Quaternion) -> Vector3 {
+get_fore_direction_2d :: inline (q: Quaternion) -> Vector3 {
     fore_3d := get_fore_direction(q, false);
     fore_3d.z = 0;
     return normalize(fore_3d);
 }
-get_y_direction_xy :: get_fore_direction_xy;
+get_y_direction_2d :: get_fore_direction_2d;
 
-get_right_direction_xy :: inline (q: Quaternion) -> Vector3 {
+get_right_direction_2d :: inline (q: Quaternion) -> Vector3 {
     right_3d := get_right_direction(q, false);
     right_3d.z = 0;
     return normalize(right_3d);
 }
-get_x_direction_xy :: get_right_direction_xy;
+get_x_direction_2d :: get_right_direction_2d;
 
 get_fore_direction_on_plane :: inline (q: Quaternion, plane_normal: Vector3) -> Vector3 {
     fore_3d := get_fore_direction(q, false);

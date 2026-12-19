@@ -16,6 +16,7 @@ Component_Allocation :: struct {
     offset_to_pointer: s32 = -1;
 }
 
+// todo: get rid of this? Seems unnecessary
 Component_Ref :: struct {
     parent: CID;
     offset_to_pointer: s32 = -1;

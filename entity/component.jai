@@ -197,3 +197,16 @@ set_position_and_orientation :: (component: *$C/Component, position: Vector3, or
     component.position = rotate(position - parent_transform.position, conjugate(parent_transform.orientation));
     component.orientation = rotation_from_a_to_b(parent_transform.orientation, orientation);
 }
+
+set_orientation :: (component: *$C/Component, orientation: Quaternion) {
+    #assert(#run component_has_position_and_orientation(C));
+
+    parent := get_parent(component);
+    if parent == null {
+        component.orientation = orientation;
+        return;
+    }
+
+    parent_orientation := get_orientation(parent);
+    component.orientation = rotation_from_a_to_b(parent_orientation, orientation);
+}

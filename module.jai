@@ -139,7 +139,7 @@ game_engine_init :: (
 }
 
 // you can use this instead of making your own loop.
-game_engine_loop :: () {
+run_game_loop :: () {
     if !engine.initialized {
         engine_log("engine uninitialized. exiting loop");
         return;
