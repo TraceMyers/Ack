@@ -37,35 +37,47 @@ Camera_Aspect_Ratio :: enum { X_OVER_Y; Y_OVER_X; }
 // --- *Camera ---
 
 get_camera_aspect_ratio :: inline (camera: *Camera, which_ratio := Camera_Aspect_Ratio.X_OVER_Y) -> float {
-    return get_camera_aspect_ratio(camera.basic, get_viewport(), which_ratio);
+    return get_camera_aspect_ratio(camera.basic, get_window_viewport(), which_ratio);
 }
 
 get_camera_perspective_horizontal_fov :: inline (camera: *Camera) -> float {
-    return get_camera_perspective_horizontal_fov(camera.basic, get_viewport());
+    return get_camera_perspective_horizontal_fov(camera.basic, get_window_viewport());
 }
 
 make_camera_view_matrix :: inline (camera: *Camera) -> Matrix4 {
-    return make_camera_view_matrix(camera.position, camera.orientation);
+    tform: Transform_No_Scale = ---;
+    get_transform_no_scale(camera, *tform);
+    return make_camera_view_matrix(tform.position, tform.orientation);
 }
 
 make_camera_projection_matrix :: (camera: *Camera) -> Matrix4 {
-    return make_camera_projection_matrix(camera.basic, get_viewport());
+    return make_camera_projection_matrix(camera.basic, get_window_viewport());
 }
 
 transform_to_clip_coordinates :: inline (camera: *Camera, point: Vector3) -> Vector4 {
-    return transform_to_clip_coordinates(camera.basic, camera.position, camera.orientation, get_viewport(), point);
+    tform: Transform_No_Scale = ---;
+    get_transform_no_scale(camera, *tform);
+    return transform_to_clip_coordinates(camera.basic, tform.position, tform.orientation, get_window_viewport(), point);
 }
 
 get_camera_ray_passing_through_mouse_cursor :: inline (camera: *Camera) -> origin: Vector3, direction: Vector3, success: bool {
-    return get_camera_ray_passing_through_mouse_cursor(camera.basic, camera.position, camera.orientation, get_viewport(), window);
+    tform: Transform_No_Scale = ---;
+    get_transform_no_scale(camera, *tform);
+    origin, direction, success := get_camera_ray_passing_through_mouse_cursor(camera.basic, tform.position, tform.orientation, get_window_viewport());
+    return origin, direction, success;
 }
 
 get_camera_ray_passing_through_window_position :: inline (camera: *Camera, window_pos: Vector2) -> origin: Vector3, direction: Vector3 {
-    return get_camera_ray_passing_through_window_position(camera.basic, camera.position, camera.orientation, get_viewport(), window_pos);
+    tform: Transform_No_Scale = ---;
+    get_transform_no_scale(camera, *tform);
+    origin, direction := get_camera_ray_passing_through_window_position(camera.basic, tform.position, tform.orientation, get_window_viewport(), window_pos);
+    return origin, direction;
 }
 
 get_window_position_from_camera_ray :: inline (camera: *Camera, ray: Vector3) -> window_pos: Vector2 {
-    return get_window_position_from_camera_ray(camera.basic, camera.position, camera.orientation, get_viewport(), ray);
+    tform: Transform_No_Scale = ---;
+    get_transform_no_scale(camera, *tform);
+    return get_window_position_from_camera_ray(camera.basic, tform.position, tform.orientation, get_window_viewport(), ray);
 }
 
 // --- Camera_Basic ---
@@ -169,7 +181,9 @@ transform_to_clip_coordinates :: (using camera: Camera_Basic, camera_center: Vec
 // mouse cursor. origin is camera center if projection is perspective. if orthographic, the origin
 // is the point on the camera plane at the mouse cursor location.
 get_camera_ray_passing_through_mouse_cursor :: (using camera: Camera_Basic, camera_center: Vector3, camera_orientation: Quaternion, viewport: Vector2) -> origin: Vector3, direction: Vector3, success: bool {
-    cursor_pos_x, cursor_pos_y := get_mouse_cursor_position(true);
+    // I have mouse pos... but this needs to be fixed. nvm
+    // cursor_pos_x, cursor_pos_y, success := get_mouse_cursor_position(true);
+    cursor_pos_x, cursor_pos_y, success := Window_Creation.get_mouse_pointer_position(window, false);
     if success {
         origin, direction := get_camera_ray_passing_through_window_position(camera, camera_center, camera_orientation, viewport, {xx cursor_pos_x, xx cursor_pos_y});
         return origin, direction, true;

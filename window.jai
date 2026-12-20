@@ -80,21 +80,21 @@ make_window_take_focus :: () {
     }
 }
 
-get_mouse_cursor_position :: (window_relative: bool) -> x: s32, y: s32 {
-    x, y: s32;
-    #if OS == .WINDOWS {
-        pos: Win32.POINT;
-        Win32.GetCursorPos(*pos);
-        x, y = pos.x, pos.y;
-    }
+get_mouse_cursor_position :: Window_Creation.get_mouse_pointer_position;
+    // x, y: s32;
+    // #if OS == .WINDOWS {
+    //     pos: Win32.POINT;
+    //     success := Win32.GetCursorPos(*pos) != 0;
+    //     x, y = pos.x, pos.y;
+    // }
     
-    if window_relative {
-        x -= window_x;
-        y -= window_y;
-    }
+    // if window_relative {
+    //     x -= window_x;
+    //     y -= window_y;
+    // }
 
-    return x, y;
-}
+    // return x, y, success;
+// }
 
 set_mouse_cursor_position :: (x: s32, y: s32, window_relative: bool) {
     use_x, use_y := x, y;

@@ -100,7 +100,7 @@ update_input :: () {
         }
     });
 
-    mouse_cursor_pos.x, mouse_cursor_pos.y = get_mouse_cursor_position(false);
+    mouse_cursor_pos.x, mouse_cursor_pos.y = xx get_mouse_cursor_position(true);
     
     engine.settings.quit |= should_quit;
 }
