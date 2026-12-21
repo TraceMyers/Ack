@@ -76,7 +76,7 @@ auto_reset_rect_hwm :: () #expand {
     defer `set_rect_high_water_mark(hwm);
 }
 
-push_rect :: (_anchor: Vector2, _pivot: Vector2, dims: Rect_Vector, offset := Vector2.{}, padding := float.[0,0,0,0]) -> Rect {
+push_rect :: (_anchor: Vector2, _pivot: Vector2, dims: Rect_Vector, offset := Vector2.{}, padding := float.[0,0,0,0], hoverable_name := "") -> Rect {
     using engine.renderer.ui;
 
     parent := top_rect();
@@ -109,6 +109,15 @@ push_rect :: (_anchor: Vector2, _pivot: Vector2, dims: Rect_Vector, offset := Ve
 
     new_rect := Rect.{upper_left, denorm_dims, padding};
     array_add(*rect_stack, new_rect);
+
+    if hoverable_name.count > 0 {
+        if xx mouse.x >= upper_left.x 
+        && xx mouse.x < upper_left.x + denorm_dims.x
+        && xx mouse.y >= upper_left.y 
+        && xx mouse.y < upper_left.y + denorm_dims.y {
+            top_hoverable_name = hoverable_name;
+        }
+    }
 
     return new_rect;
 }
@@ -151,7 +160,7 @@ push_composite_rect :: (last_rect_dimensions: Vector2, arg_stack: ..Dynamic_Rect
     }
 
     for push_stack {
-        push_rect(it._anchor, it._pivot, {dims[it_index], .PIXEL}, it.offset, arg_stack[it_index].draw_style.padding);
+        push_rect(it._anchor, it._pivot, {dims[it_index], .PIXEL}, it.offset, arg_stack[it_index].draw_style.padding, hoverable_name=it.name);
     }
 
     return top_rect();

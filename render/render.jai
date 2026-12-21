@@ -100,7 +100,7 @@ Renderer_Per_Frame_Input :: struct {
 // while keeping full depth precision within itself.
 Draw_Layer :: enum u8 {
     GAME;
-    LAYER_1; // drawn last, in front of everything
+    LAYER_1;
     LAYER_2;
     LAYER_3;
     LAYER_4;
@@ -108,7 +108,6 @@ Draw_Layer :: enum u8 {
 }
 
 DRAW_LAYER_COUNT :: #run enum_highest_value(Draw_Layer) + 1;
-DRAW_LAYER_ORDER :: Draw_Layer.[.GAME, .LAYER_5, .LAYER_4, .LAYER_3, .LAYER_2, .LAYER_1];
 
 Renderer_Per_Frame_Output :: struct {
     rendered_frame_count: u64;

@@ -11,6 +11,12 @@ update_input :: () {
     update_window();
     update_gamepad();
 
+    mouse_x, mouse_y, success := get_mouse_cursor_position();
+    mouse.x = xx mouse_x;
+    mouse.y = xx mouse_y;
+
+    if post_update_mouse_callback != null then post_update_mouse_callback();
+
     should_quit: bool;
 
     for events_this_frame {
@@ -99,8 +105,6 @@ update_input :: () {
             }
         }
     });
-
-    mouse_cursor_pos.x, mouse_cursor_pos.y = xx get_mouse_cursor_position(true);
     
     engine.settings.quit |= should_quit;
 }

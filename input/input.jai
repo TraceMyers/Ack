@@ -1,6 +1,9 @@
+// called right after the mouse cursor position is updated.
+post_update_mouse_callback: ();
+
 refresh_gamepads_timestamp: float;
 refresh_gamepads_interval := 1.0;
-mouse_cursor_pos: Vector2i;
+mouse: Vector2i;
 
 LEFT_GAMEPAD_STICK_AXIS_CODE :: Gamepad_Code.LEFT_STICK_UP;
 RIGHT_GAMEPAD_STICK_AXIS_CODE :: Gamepad_Code.RIGHT_STICK_UP;

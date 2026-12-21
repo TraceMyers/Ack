@@ -134,6 +134,8 @@ game_engine_init :: (
 
     engine.clock = {};
 
+    set_working_directory(engine.project_info.project_path);
+
     engine.initialized = true;
     return true;
 }

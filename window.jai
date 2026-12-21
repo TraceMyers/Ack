@@ -80,7 +80,10 @@ make_window_take_focus :: () {
     }
 }
 
-get_mouse_cursor_position :: Window_Creation.get_mouse_pointer_position;
+get_mouse_cursor_position :: () -> x: int, y: int, success: bool { 
+    x, y, success := Window_Creation.get_mouse_pointer_position(window, false);
+    return x, y, success;
+}
     // x, y: s32;
     // #if OS == .WINDOWS {
     //     pos: Win32.POINT;

@@ -66,7 +66,7 @@ draw_quad_2d :: (upper_left: Vector2, lower_right: Vector2, color: Color4f, roun
     array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, {}, color, rounding, 0, 0, 0});
 }
 
-draw_quad_2d :: (upper_left: Vector2, lower_right: Vector2, texture: Texture, tint := COLOR4F_WHITE, rounding_factor := 0.0, size_dependent_rounding := true) {
+draw_quad_2d :: (upper_left: Vector2, lower_right: Vector2, texture: Texture, tint := COLOR4F_WHITE, rounding_factor := 0.0, size_dependent_rounding := true, uv_upper_left := Vector2.{0, 0}, uv_lower_right := Vector2.{1,1}) {
     using engine.renderer;
 
     set_quad_draw_mode(.TEXTURE);
@@ -75,13 +75,18 @@ draw_quad_2d :: (upper_left: Vector2, lower_right: Vector2, texture: Texture, ti
 
     slot := engine.renderer.texture_buffers[texture.buffer_index].image.texture_slot;
 
-    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv_ul, uv_lr, {0,0}, tint, rounding, slot, 0, 0});
-    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, {1,1}, tint, rounding, slot, 0, 0});
-    array_add(*draws.quads, Quad_Vertex.{ndc_ll, uv_ll, uv_lr, {0,1}, tint, rounding, slot, 0, 0});
+    tex_ul := uv_upper_left;
+    tex_lr := uv_lower_right;
+    tex_ur := Vector2.{tex_lr.x, tex_ul.y};
+    tex_ll := Vector2.{tex_ul.x, tex_lr.y};
 
-    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv_ul, uv_lr, {0,0}, tint, rounding, slot, 0, 0});
-    array_add(*draws.quads, Quad_Vertex.{ndc_ur, uv_ur, uv_lr, {1,0}, tint, rounding, slot, 0, 0});
-    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, {1,1}, tint, rounding, slot, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv_ul, uv_lr, tex_ul, tint, rounding, slot, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, tex_lr, tint, rounding, slot, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_ll, uv_ll, uv_lr, tex_ll, tint, rounding, slot, 0, 0});
+
+    array_add(*draws.quads, Quad_Vertex.{ndc_ul, uv_ul, uv_lr, tex_ul, tint, rounding, slot, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_ur, uv_ur, uv_lr, tex_ur, tint, rounding, slot, 0, 0});
+    array_add(*draws.quads, Quad_Vertex.{ndc_lr, uv_lr, uv_lr, tex_lr, tint, rounding, slot, 0, 0});
 }
 
 draw_quad_2d :: inline (a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color4f) {

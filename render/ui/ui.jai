@@ -33,6 +33,7 @@ UI :: struct {
     dev_ui_font: *Font;
     dev_ui_font_pt := 12.0;
     dev_ui_leading := -0.2;
+    top_hoverable_name: string;
 }
 
 scope_push_ui_style :: ($path: string, value: $T, caller := #scope_caller) #expand {
@@ -79,6 +80,7 @@ flip_ui :: () {
     using engine.renderer.ui;
     rect_stack.count = 0;
     dynamic_rect_stack.count = 0;
+    top_hoverable_name = "";
     // i think it's ok to have a style memory stack with stuff in it at the top of the frame,
     // but maybe just check it's not leaking with a basic sanity check
     engine_check(style_memories.count < 3_000, "you're at least occasionally calling push_ui_style() without a symmetrical pop_ui_style(). here are some unpopped styles: %", array_view(style_memories, max(style_memories.count - 10, 0), 10));

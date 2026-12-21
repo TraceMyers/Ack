@@ -338,6 +338,11 @@ get_component :: (entity: *$E/Entity, $C: Type) -> *C {
     #if OFFSETS.count > 0 {
         return (cast(**C) (cast(*u8) entity + OFFSETS[0])).*;
     } else {
+        for entity.component_allocations {
+            if engine.components[it.id.type_handle].tinfo == type_info(C) {
+                return get_component(it.id, C);
+            }
+        }
         return null;
     }
 }

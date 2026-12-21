@@ -115,11 +115,8 @@ render_frame :: () -> bool {
         constants.glyph_frame = gpu_address(glyph_frame);
     }
 
-    // each layer after the first one drawn starts with a clear depth buffer, so it draws over
-    // everything before it
-    drew_a_layer := false;
-    for layer : DRAW_LAYER_ORDER {
-        if !layer_has_draws(layer, mesh_draws, *line_draws) {
+    draw_layer :: (layer: Draw_Layer, using outer := #scope_caller) #expand {
+        if !layer_has_draws(layer, outer.mesh_draws, *line_draws) {
             continue;
         }
         if drew_a_layer {
@@ -132,7 +129,19 @@ render_frame :: () -> bool {
         draw_line_batches(cmd, line_draws, layer, *constants);
     }
 
+    // each layer after the first one drawn starts with a clear depth buffer, so it draws over
+    // everything before it
+    drew_a_layer := false;
+
+    for layer : Draw_Layer.GAME..Draw_Layer.LAYER_2 {
+        draw_layer(layer);
+    }
+
     draw_quad_batches(cmd, quad_batches, *constants);
+
+    for layer : Draw_Layer.LAYER_3..Draw_Layer.LAYER_5 {
+        draw_layer(layer);
+    }
 
     vkCmdEndRendering(cmd);
 

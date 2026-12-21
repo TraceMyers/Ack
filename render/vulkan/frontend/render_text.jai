@@ -53,6 +53,7 @@ draw_text_with_cursor :: (cursor: *Text_Cursor, text: string, go_to_next_line :=
     } else {
         cursor.glyphs = *engine.renderer.draws.glyphs;
     }
+    cursor.draw_count_at_justify = cursor.glyphs.count;
 
     draw_text(cursor.font, *cursor.pen, cursor.ppem, cursor.color, text, wrap, cursor, buffer_only);
     justify_text(cursor);
