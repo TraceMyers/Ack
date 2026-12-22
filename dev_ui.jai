@@ -78,6 +78,8 @@ dev_ui_draw_performance :: () {
     inner_window_size := text_size + Vector2.{X_WINDOW_PADDING, Y_WINDOW_PADDING} * 2;
     push_ui_rect(anchor(.CENTER), inner_window_size);
 
+    pop_rect(2);
+
     draw_buffered_text();
 }
 

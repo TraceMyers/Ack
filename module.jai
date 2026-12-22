@@ -173,13 +173,14 @@ ack_engine_path :: () -> string {
 }
 
 #if ENABLE_VALIDATION {
-    check :: (condition: bool, fmt := "", args: ..Any, $level := Ack_Validation_Level.NORMAL, caller_loc := #caller_location) #expand #no_debug {
-        if level <= GAME_VALIDATION_LEVEL {
+    check :: ($c: Code, fmt := "", args: ..Any, $level := Ack_Validation_Level.NORMAL, caller_loc := #caller_location) #expand #no_debug {
+        #if level <= GAME_VALIDATION_LEVEL {
+            condition := #insert c;
             if !condition && assert_helper(fmt, ..args, caller_loc) then debug_break();
         }
     }
 } else {
-    check :: (#discard condition: bool, #discard fmt := "", #discard args: ..Any, $level := Ack_Validation_Level.NORMAL, #discard caller_loc := #caller_location) #expand {}
+    check :: (#discard $c: Code, #discard fmt := "", #discard args: ..Any, $level := Ack_Validation_Level.NORMAL, #discard caller_loc := #caller_location) #expand {}
 }
 
 // like check, but always evaluates the condition, even if asserts are disabled. also returns

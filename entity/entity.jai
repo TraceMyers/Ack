@@ -61,6 +61,11 @@ make_entity_get_instance :: inline ($E: Type) -> Component_Instance {
     return add_component(E, {});
 }
 
+make_detached_component :: ($T: Type) -> *T {
+    inst := add_component(T, {});
+    return xx inst.data;
+}
+
 destroy_entity :: (entity: *Entity, depth := 0) {
     engine_check(depth < MAX_RECURSION_DEPTH, "potential infinite recursion detected");
 

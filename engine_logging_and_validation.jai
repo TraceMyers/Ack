@@ -25,12 +25,13 @@ render_warning  :: #bake_arguments engine_log_base(log_source=.RENDER, severity_
 render_error    :: #bake_arguments engine_log_base(log_source=.RENDER, severity_flag=.ERROR);
 
 #if ENABLE_VALIDATION {
-    engine_check_base :: (condition: bool, fmt := "", args: ..Any, level := Ack_Validation_Level.NORMAL, $max_validation_level := Ack_Validation_Level.NORMAL, $log_source := Ack_Log_Source_ID.ENGINE, caller_loc := #caller_location) #expand #no_debug {
-        if !condition {
-            if fmt.count > 0 {
-                engine_log_base(fmt, ..args, loc=caller_loc, log_source=log_source, severity_flag=.ERROR);
-            }
-            if level <= max_validation_level {
+    engine_check_base :: ($c: Code, fmt := "", args: ..Any, $level := Ack_Validation_Level.NORMAL, $max_validation_level := Ack_Validation_Level.NORMAL, $log_source := Ack_Log_Source_ID.ENGINE, caller_loc := #caller_location) #expand #no_debug {
+        #if level <= max_validation_level {
+            condition := #insert c;
+            if !condition {
+                if fmt.count > 0 {
+                    engine_log_base(fmt, ..args, loc=caller_loc, log_source=log_source, severity_flag=.ERROR);
+                }
                 if assert_helper(fmt, ..args, caller_loc) then debug_break();
             }
         }
@@ -52,7 +53,12 @@ render_error    :: #bake_arguments engine_log_base(log_source=.RENDER, severity_
 // the assert level is not met.
 
 engine_evaluate_base :: (condition: bool, fmt := "", args: ..Any, level := Ack_Validation_Level.NORMAL, $max_validation_level := Ack_Validation_Level.NORMAL, $log_source := Ack_Log_Source_ID.ENGINE, caller_loc := #caller_location) -> bool #expand #no_debug {
-    engine_check_base(condition, fmt, ..args, level=level, max_validation_level=max_validation_level, log_source=log_source, caller_loc=caller_loc);
+    if level <= max_validation_level && !condition {
+        if fmt.count > 0 {
+            engine_log_base(fmt, ..args, loc=caller_loc, log_source=log_source, severity_flag=.ERROR);
+        }
+        if assert_helper(fmt, ..args, caller_loc) then debug_break();
+    }
     return condition;
 }
 
