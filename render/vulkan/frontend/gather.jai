@@ -71,6 +71,7 @@ prepare_mesh_draws :: (frame: *GPU_Frame) -> Mesh_Draws {
     if range_count <= 0 {
         return mesh_draws;
     }
+
     counts := make_static_array(s32, range_count,, temp); // visible instances per range
     starts := make_static_array(s32, range_count,, temp); // first instance per range, then the fill cursor
 
@@ -197,35 +198,20 @@ count_visible_instances :: ($T: Type, counts: []s32, view_frustum: *View_Frustum
     }
 }
 
-make_instance_data :: (inst: *Mesh_Instance) -> Instance_Data {
+make_instance_data :: (inst: *Mesh_Instance) -> Instance_Data #expand {
     using engine.renderer;
     // todo: attaching to another mesh's skeletal joint
     render_check(inst.attachment.skeletal_mesh_joint == NO_JOINT, "mesh instances attached to joints aren't supported yet");
 
-    entity := get_parent(inst);
-    render_check(entity != null, "mesh instance % has no entity", inst.*);
-
-    // world transform of the owning entity (mesh instances aren't spatial, so this is the parent's)
-    t: Transform = ---;
-    get_transform(inst, *t);
-    entity_transform := make_transform_matrix(t.position, t.orientation, t.scale);
-
-    attachment := inst.attachment;
-    attachment_transform := make_transform_matrix(attachment.translation, attachment.rotation, attachment.scale);
+    // entity := get_parent(inst);
+    // render_check(entity != null, "mesh instance % has no entity", inst.*);
 
     data: Instance_Data;
-    data.transform = entity_transform * attachment_transform;
-    // success, inverse := inverse(data.transform);
-    // if success {
-    //     data.inverse_transpose_transform = transpose(inverse);
-    // } else {
-    //     data.inverse_transpose_transform = data.transform;
-    // }
-    data.inverse_transpose_transform = inline make_normal_matrix(data.transform);
+    get_transform_matrices(inst, *data.transform, *data.inverse_transpose_transform);
 
     data.draw_fx = ifx inst.draw_fx == -1 then Draw_FX.{} else meshes.draw_fxs[inst.draw_fx];
     // index only: entity_click_selection.glsl packs (depth << 32) | entity_id, so it must fit in 32 bits
-    data.entity_id = cast(u64) cast(u32) entity.id.index;
+    // data.entity_id = cast(u64) cast(u32) entity.id.index;
 
     return data;
 }
@@ -270,8 +256,8 @@ should_draw_instance :: inline (inst: *$T, view_frustum: *View_Frustum, mesh_cul
         t: Transform = ---;
         get_transform(inst, *t);
 
-        position  := inst.attachment.translation + t.position;
-        scale     := inst.attachment.scale * t.scale;
+        position  := /*inst.attachment.translation +*/ t.position;
+        scale     := /*inst.attachment.scale */ t.scale;
         scalar    := max(scale);
 
         inst_cull_radius := scalar * mesh_cull_radius;

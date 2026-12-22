@@ -8,9 +8,13 @@ View_Frustum :: struct {
     }
     planes: [5]Vector4;
     far_plane: float;
+
+    orthographic: bool;
+    ortho_half_width: float;
+    ortho_half_height: float;
 }
 
-get_plane :: (frustum: *View_Frustum, plane: View_Frustum.Plane) -> *Vector4 {
+get_plane :: inline (frustum: *View_Frustum, plane: View_Frustum.Plane) -> *Vector4 {
     return *frustum.planes[plane];
 }
 
@@ -64,6 +68,10 @@ make_view_frustum :: (camera: Camera_Basic, camera_center: Vector3, camera_orien
             point_on_plane := camera_center + directions[it] * ortho_dists[it];
             plane.w = signed_point_plane_distance({}, point_on_plane, directions[it]);
         }
+
+        frustum.orthographic = true;
+        frustum.ortho_half_width  = ortho_half_width * 2;
+        frustum.ortho_half_height = ortho_half_height * 2;
     }
     
     return frustum;
@@ -74,15 +82,34 @@ does_frustum_intersect_sphere :: (frustum: *View_Frustum, sphere_center: Vector3
     if near_dist < -sphere_radius || near_dist - sphere_radius > frustum.far_plane {
         return false;
     }
-    inside_side_count: u8;
-    top_dist   := signed_point_plane_distance(sphere_center, get_plane(frustum, .TOP).*);
-    inside_side_count += cast(u8) (top_dist > -sphere_radius);
-    bot_dist   := signed_point_plane_distance(sphere_center, get_plane(frustum, .BOTTOM).*);
-    inside_side_count += cast(u8) (bot_dist > -sphere_radius);
-    left_dist  := signed_point_plane_distance(sphere_center, get_plane(frustum, .LEFT).*);
-    inside_side_count += cast(u8) (left_dist > -sphere_radius);
-    right_dist := signed_point_plane_distance(sphere_center, get_plane(frustum, .RIGHT).*);
-    inside_side_count += cast(u8) (right_dist > -sphere_radius);
-    return inside_side_count == 4;
+
+    top_dist, bot_dist, left_dist, right_dist: float = ---;
+
+    top       := get_plane(frustum, .TOP).*;
+    top_point := top.xyz * top.w;
+    top_diff  := sphere_center - top_point;
+    top_dist   = dot_product(top.xyz, top_diff);
+
+    left       := get_plane(frustum, .LEFT).*;
+    left_point := left.xyz * left.w;
+    left_diff  := sphere_center - left_point;
+    left_dist   = dot_product(left.xyz, left_diff);
+
+    if frustum.orthographic {
+        bot_dist   = 2 * frustum.ortho_half_height - top_dist;
+        right_dist = 2 * frustum.ortho_half_width - left_dist;
+    } else {
+        bot       := get_plane(frustum, .BOTTOM).*;
+        bot_point := bot.xyz * bot.w;
+        bot_diff  := sphere_center - bot_point;
+        bot_dist   = dot_product(bot.xyz, bot_diff);
+
+        right       := get_plane(frustum, .RIGHT).*;
+        right_point := right.xyz * right.w;
+        right_diff  := sphere_center - right_point;
+        right_dist   = dot_product(right.xyz, right_diff);
+    }
+
+    return top_dist > -sphere_radius && bot_dist > -sphere_radius && left_dist > -sphere_radius && right_dist > -sphere_radius;
 }
 

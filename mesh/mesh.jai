@@ -190,13 +190,16 @@ Socket_Attachment :: struct {
     // socket: s32 = -1;
     // skeletal_instance_ref: Component_Ref;
     skeletal_mesh_joint: s16 = NO_JOINT;
-    translation: Vector3;
-    rotation: Quaternion;
-    scale := Vector3.{1,1,1};
+    // translation: Vector3;
+    // rotation: Quaternion;
+    // scale := Vector3.{1,1,1};
 }
 
 Mesh_Instance :: struct {
     using #as base: Scalable_Spatial_Component;
+    cached_transform_mat: Matrix4;
+    cached_transform: Transform;
+
     ref: Mesh_Ref;
     attachment: Socket_Attachment;
     // index into the managed meshes' fx. see add_draw_fx.
@@ -206,9 +209,11 @@ Mesh_Instance :: struct {
     // options
     visible          := true;
     frustum_cull     := true;
+    is_static        := false;
 
     // internal
-    should_draw_this_frame := true;
+    should_draw_this_frame      := true;
+    static_transform_calculated := false;
 }
 
 Static_Mesh_Instance :: Mesh_Instance;

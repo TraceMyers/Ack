@@ -24,7 +24,7 @@ Transform_No_Scale :: struct {
     orientation: Quaternion;
 }
 
-get_parent :: (component: *$C/Component) -> *Entity {
+get_parent :: inline (component: *$C/Component) -> *Entity {
     if is_null(component.parent) {
         return null;
     }
@@ -65,9 +65,27 @@ component_has_scale :: (C: Type) -> bool {
     return is_subtype_of(C, Scalable_Spatial_Component);
 }
 
+get_transform_matrices :: (inst: *Mesh_Instance, transform: *Matrix4, inverse_transpose_transform: *Matrix4) {
+    if inst.is_static && inst.static_transform_calculated {
+        transform.* = inst.cached_transform_mat;
+    } else {
+        t: Transform = ---;
+        get_transform(inst, *t);
+        transform.* = make_transform_matrix(t.position, t.orientation, t.scale);
+    }
+    inverse_transpose_transform.* = inline make_normal_matrix(transform.*);
+}
+
 get_transform :: (component: *$C/Component, tform: *Transform) {
     IS_SPATIAL :: #run is_subtype_of(C, Spatial_Component);
     IS_SCALABLE_SPATIAL :: #run is_subtype_of(C, Scalable_Spatial_Component);
+
+    #if C == Mesh_Instance || C == Skeletal_Mesh_Instance {
+        if component.static_transform_calculated {
+            tform.* = component.cached_transform;
+            return;
+        }
+    }
 
     parent := get_parent(component);
 
@@ -93,6 +111,17 @@ get_transform :: (component: *$C/Component, tform: *Transform) {
             tform.scale = component.scale;
         } else {
             tform.* = {};
+        }
+    }
+
+    #if C == Mesh_Instance || C == Skeletal_Mesh_Instance {
+        if component.is_static {
+            component.cached_transform = tform.*;
+            {
+                using component.cached_transform;
+                component.cached_transform_mat = make_transform_matrix(position, orientation, scale);
+            }
+            component.static_transform_calculated = true;
         }
     }
 }
