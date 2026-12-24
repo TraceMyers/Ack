@@ -55,7 +55,7 @@ get_window_viewport :: () -> Vector2 {
 
 update_cached_window_position_and_dimensions :: () -> bool {
     success: bool;
-    window_x, window_y, window_width, window_height, success = get_dimensions(window, true);
+    window_x, window_y, window_width, window_height, success = get_dimensions(window, false);
     return success;
 }
 
@@ -74,30 +74,27 @@ is_window_minimized :: () -> bool {
 }
 
 make_window_take_focus :: () {
-    if OS == .WINDOWS {
+    #if OS == .WINDOWS {
         SetForegroundWindow(window);
         Win32.SetCapture(window);
     }
 }
 
-get_mouse_cursor_position :: () -> x: int, y: int, success: bool { 
-    x, y, success := Window_Creation.get_mouse_pointer_position(window, false);
+get_mouse_cursor_position :: (window_relative: bool) -> x: int, y: int, success: bool { 
+    x, y: s32;
+    #if OS == .WINDOWS {
+        pos: Win32.POINT;
+        success := Win32.GetCursorPos(*pos) != 0;
+        x, y = pos.x, pos.y;
+    }
+    
+    if window_relative {
+        x -= window_x;
+        y -= window_y;
+    }
+
     return x, y, success;
 }
-    // x, y: s32;
-    // #if OS == .WINDOWS {
-    //     pos: Win32.POINT;
-    //     success := Win32.GetCursorPos(*pos) != 0;
-    //     x, y = pos.x, pos.y;
-    // }
-    
-    // if window_relative {
-    //     x -= window_x;
-    //     y -= window_y;
-    // }
-
-    // return x, y, success;
-// }
 
 set_mouse_cursor_position :: (x: s32, y: s32, window_relative: bool) {
     use_x, use_y := x, y;
@@ -110,6 +107,14 @@ set_mouse_cursor_position :: (x: s32, y: s32, window_relative: bool) {
     #if OS == .WINDOWS {
         SetCursorPos(use_x, use_y);
     }
+}
+
+// call this once during/post input to keep the cursor locked in place
+lock_mouse_cursor_position :: () {
+    set_mouse_cursor_position(prev_mouse.x, prev_mouse.y, false);
+    mouse = prev_mouse;
+    window_mouse = mouse - Vector2i.{window_x, window_y};
+    prev_window_mouse = window_mouse;
 }
 
 set_mouse_cursor_visibility :: (visible: bool) {

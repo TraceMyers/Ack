@@ -10,10 +10,14 @@ update_input :: () {
     update_window_events();
     update_window();
     update_gamepad();
-
-    mouse_x, mouse_y, success := get_mouse_cursor_position();
+    
+    prev_mouse = mouse;
+    mouse_x, mouse_y, success := get_mouse_cursor_position(false);
     mouse.x = xx mouse_x;
     mouse.y = xx mouse_y;
+
+    prev_window_mouse = window_mouse;
+    window_mouse = mouse - Vector2i.{window_x, window_y};
 
     if post_update_mouse_callback != null then post_update_mouse_callback();
 
@@ -105,7 +109,7 @@ update_input :: () {
             }
         }
     });
-    
+
     engine.settings.quit |= should_quit;
 }
 
