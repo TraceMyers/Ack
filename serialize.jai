@@ -59,6 +59,7 @@ initialize :: (using buffer: *Serializer, init_rw_mode: Rw_Mode, static_memory :
         memory = static_memory;
     }
     reset_head_with_mode(buffer, init_rw_mode);
+    allocator = context.allocator;
 }
 
 // call any time you want to reset the head and/or switch mode

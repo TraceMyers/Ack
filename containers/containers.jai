@@ -91,6 +91,7 @@ BIT_ARRAY_SLOT_BIT_COUNT :: BIT_ARRAY_SLOT_SIZE * 8;
 #load "pool.jai";
 #load "ring_buffer.jai";
 #load "struct_of_arrays.jai";
+#load "binary_heap.jai";
 
 containers_test :: () -> bool {
     // --- bit array iteration, across slot boundaries and in reverse
@@ -249,6 +250,15 @@ containers_test :: () -> bool {
             defer array_free(items);
             test_condition(arrays_equal(items, int.[12, 13, 14, 15]));
         }
+    }
+
+    // --- min heap
+    {
+        heap: [..]int;
+        heap.allocator = temp;
+        for int.[1, 2, 3, 10, 11, 4] min_heap_add(*heap, it);
+        for int.[1, 2, 3, 4, 10, 11] test_condition(min_heap_pop(*heap) == it);
+        test_condition(heap.count == 0);
     }
 
     return true;

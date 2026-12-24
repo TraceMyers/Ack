@@ -14,6 +14,17 @@ Direction_2D :: enum u8 {
     LEFT;
 }
 
+Direction_8_Axis :: enum u8 {
+    UP;
+    RIGHT;
+    DOWN;
+    LEFT;
+    UP_RIGHT;
+    DOWN_RIGHT;
+    DOWN_LEFT;
+    UP_LEFT;
+}
+
 is_vertical :: inline (dir: Direction_2D) -> bool {
     return (dir & 0x1) == 0;
 }

@@ -86,6 +86,9 @@ for_expansion :: (loop: $L/Component_Storage_Loop, body: Code, flags: For_Flags)
 
             for item : 0..last_item_index {
                 slot_index := chunk * ITEMS_PER_CHUNK + item;
+                if slot_index < storage.component_loop_start_index {
+                    continue;
+                }
                 if using_stable_ids && !stable_tracking[slot_index] {
                     continue;
                 }

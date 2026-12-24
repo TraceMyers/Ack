@@ -59,6 +59,10 @@ Component_Storage :: struct {
     handling: Component_Handling_Flags;
     component_is_entity: bool;
 
+    // if you want to have some components in storage that you don't
+    // want to iterate over when calling component_loop(), set the min index here.
+    component_loop_start_index: int;
+
     ITEMS_PER_CHUNK :: 64;
     COMPONENT_ALIGN :: 8;
 
@@ -115,6 +119,26 @@ init :: (using storage: *Component_Storage, $T: Type, component_handling: Compon
     // types were null I don't know
     engine_check(is_subtype_of(type_info(T), type_info(Component)));
     component_is_entity = is_subtype_of(type_info(T), type_info(Entity));
+}
+
+reset :: (storage: *Component_Storage) {
+    for storage.chunks {
+        free(it,, storage.chunks.allocator);
+    }
+    array_reset(*storage.chunks);
+    deinit(*storage.stable_tracking);
+}
+
+get_component_count :: ($T: Type) -> int {
+    storage := component_storage(T);
+    if (storage.handling & .STABLE_ID) != 0 {
+        count := 0;
+        for component_loop(T) {
+            count += 1;
+        }
+        return count;
+    }
+    return storage.free_index;
 }
 
 get_component :: inline (id: CID, $T: Type) -> *T {
@@ -311,7 +335,7 @@ init_engine_default_entity_components :: () {
 
 add_chunk :: (using storage: *Component_Storage) {
     alloc_size := component_list_offset(storage, true);
-    array_add(*chunks, alloc(alloc_size));
+    array_add(*chunks, alloc(alloc_size,, chunks.allocator));
 
     if chunks.count > stable_tracking.slots.count {
         array_resize(*stable_tracking.slots, chunks.count,, stable_tracking.allocator);

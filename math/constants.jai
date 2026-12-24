@@ -26,6 +26,8 @@ VERY_SMALL_NUMBER   :: 0.0000005;
 INV_PI          :: 1.0 / PI;
 INV_2_PI        :: 1.0 / (2.0 * PI);
 
+SQRT_2           :: #run sqrt(2);
+
 COS_0            :: 1.0;
 ALMOST_COS_0     :: COS_PI_OVER_2048;
 COS_PI_OVER_2048 :: #run cos(PI/2048); // ~0.09 degrees
